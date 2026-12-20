@@ -1,0 +1,13 @@
+{
+  "name": "trynket-server",
+  "displayName": "trynket (on the server)",
+  "description": "Runs trynket's agent on this server, next to your files. trynket installs it when you start a chat here.",
+  "version": "0.1.0",
+  "publisher": "trynket",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "vscode": "^1.100.0" },
+  "extensionKind": ["workspace"],
+  "activationEvents": ["onStartupFinished", "onCommand:trynket.server.version"],
+  "main": "./main.js"
+}

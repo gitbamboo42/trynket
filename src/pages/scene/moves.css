@@ -1,0 +1,182 @@
+/* What plays once when the mouse is on the entrance (scene.ts puts "play" on the
+   drawing). Each name belongs to a "move-..." group in scripts/themes.py. The
+   lengths are in the drawing's units: 4px here is 1px on the screen. Keep them
+   small: nothing may reach the text of the chat. All must end within PLAY in
+   scene.ts. */
+
+.play .move-swing {
+  animation: swing 1.5s ease-in-out;
+}
+
+.play .move-flame {
+  animation: flame 1.4s ease-in-out;
+}
+
+.play .move-inside {
+  animation: inside 1.4s ease-in-out;
+}
+
+.play .move-spark1 {
+  animation: spark1 1.2s ease-out 0.1s;
+}
+
+.play .move-spark2 {
+  animation: spark2 1.1s ease-out 0.35s;
+}
+
+.play .move-spark3 {
+  animation: spark3 1s ease-out 0.5s;
+}
+
+.play .move-bob {
+  animation: bob 1.5s ease-in-out;
+}
+
+.play .move-ring {
+  animation: ring 1.4s ease-out 0.1s;
+}
+
+.play .move-bubble1 {
+  animation: bubble1 1.4s ease-out;
+}
+
+.play .move-bubble2 {
+  animation: bubble2 1.2s ease-out 0.25s;
+}
+
+.play .move-bubble3 {
+  animation: bubble1 1.1s ease-out 0.45s;
+}
+
+.play .move-shine {
+  animation: shine 1s ease-in-out 0.1s;
+}
+
+.play .move-dip {
+  animation: dip 1.4s ease-in-out;
+}
+
+.play .move-open {
+  animation: open 1.6s ease-in-out;
+}
+
+.play .move-light {
+  animation: light 1.6s ease-in-out;
+}
+
+.play .move-draw {
+  animation: draw 1.6s ease-in-out;
+}
+
+.play .move-bloom {
+  animation: bloom 1.6s ease-in-out;
+}
+
+@keyframes dip {
+  0%, 100% { transform: none; }
+  20% { transform: translateY(9px) scale(0.98, 1.04); }
+  45% { transform: translateY(-5px) scale(1.01, 0.98); }
+  66% { transform: translateY(3px); }
+  84% { transform: translateY(-1px); }
+}
+
+@keyframes open {
+  0%, 100% { transform: none; }
+  45%, 60% { transform: scale(1.14, 1.03); }
+}
+
+@keyframes light {
+  0%, 100% { opacity: 0; }
+  45%, 60% { opacity: 1; }
+}
+
+@keyframes draw {
+  0%, 100% { transform: none; }
+  45%, 60% { transform: scale(0.9); }
+}
+
+@keyframes bloom {
+  0%, 100% { transform: none; }
+  45%, 60% { transform: scale(1.02, 1.07); }
+}
+
+@keyframes swing {
+  0%, 100% { transform: rotate(0); }
+  18% { transform: rotate(-6deg); }
+  42% { transform: rotate(3deg); }
+  64% { transform: rotate(-2.2deg); }
+  84% { transform: rotate(1deg); }
+}
+
+@keyframes flame {
+  0%, 100% { transform: none; }
+  15% { transform: scale(0.97, 1.08) skewX(-3deg); }
+  32% { transform: scale(1.03, 0.95) skewX(2deg); }
+  50% { transform: scale(0.97, 1.1) skewX(3deg); }
+  68% { transform: scale(1.02, 0.97) skewX(-2deg); }
+  84% { transform: scale(0.99, 1.04); }
+}
+
+@keyframes inside {
+  0%, 100% { transform: none; }
+  20% { transform: scale(1.05, 0.9) skewX(3deg); }
+  40% { transform: scale(0.95, 1.14) skewX(-4deg); }
+  60% { transform: scale(1.04, 0.94) skewX(-2deg); }
+  80% { transform: scale(0.97, 1.08) skewX(3deg); }
+}
+
+@keyframes spark1 {
+  0% { opacity: 0; transform: none; }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-8px, -92px) scale(0.5); }
+}
+
+@keyframes spark2 {
+  0% { opacity: 0; transform: none; }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(12px, -110px) scale(0.5); }
+}
+
+@keyframes spark3 {
+  0% { opacity: 0; transform: none; }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(4px, -76px) scale(0.5); }
+}
+
+@keyframes bob {
+  0%, 100% { transform: none; }
+  20% { transform: translateY(11px) rotate(3deg); }
+  45% { transform: translateY(-7px) rotate(-1deg); }
+  68% { transform: translateY(5px) rotate(1.5deg); }
+  86% { transform: translateY(-2px); }
+}
+
+@keyframes ring {
+  0% { opacity: 0; transform: scale(0.45); }
+  25% { opacity: 0.95; }
+  100% { opacity: 0; transform: scale(1); }
+}
+
+@keyframes bubble1 {
+  0% { opacity: 0; transform: none; }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(6px, -80px); }
+}
+
+@keyframes bubble2 {
+  0% { opacity: 0; transform: none; }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-6px, -96px); }
+}
+
+@keyframes shine {
+  0% { opacity: 0; transform: translateX(-70px); }
+  25%, 75% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(70px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .play * {
+    animation: none !important;
+  }
+}

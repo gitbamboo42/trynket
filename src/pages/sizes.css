@@ -1,0 +1,9 @@
+/* The text sizes of all of trynket: the chat and the list in the corner. Use only
+   these three. To make the text larger or smaller, do not change them: the size
+   you pick (setSize in windows.ts) scales whole pages, with their spaces. */
+:root {
+  --size-normal: 13px; /* the usual text size of Mac apps */
+  --size-code: 12px; /* code letters look larger, so this matches */
+  --size-small: 12px; /* hints, labels, small buttons */
+  --line-height: 1.5;
+}

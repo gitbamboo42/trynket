@@ -1,0 +1,345 @@
+/* The corner scene: one tall drawing with an entrance on it, and the list of
+   chats, from src/app/themes.json. Every look is a still picture; what moves when
+   you point at the entrance is in moves.css. */
+
+@import "../sizes.css";
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* The drawing stands in the bottom-right corner, in the space next to the chat.
+   A soft light and shadow at its edge keep it visible on any background. */
+#scene {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 30px;
+  height: 300px;
+  filter: drop-shadow(0 0 1.5px #ffffff50) drop-shadow(0 1px 2px #00000038);
+}
+
+/* The frosted glass behind the chat. The system blurs what is behind it (see
+   windows.ts), and nothing goes on top. Where it cannot blur, the theme's color
+   hides the text behind. It is not on the body itself: a body's background also
+   fills the corners. */
+.glass.plain body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px; /* the system's own, for a window */
+  background: color-mix(in srgb, var(--glass, white) 80%, transparent);
+}
+
+.glass #scene {
+  display: none;
+}
+
+/* Two layers, one window each: the tall drawing goes behind the chat, the
+   entrance and the list in front of it. */
+html:not(.entrance) :is(#entrance, #list) {
+  display: none;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* It is larger than the 30 px next to the chat: it reaches 10 px over the edge of
+   the glass, where it has no text. */
+.entrance #scene {
+  overflow: visible;
+}
+
+/* the place to click; the drawing under it is in #scene */
+#entrance {
+  position: absolute;
+  right: 0;
+}
+
+#entrance:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------- the list */
+
+/* --zoom is the text's size next to the icon's (list.ts). What you can click has the
+   full text color; only details are softer. */
+#list {
+  --soft: color-mix(in srgb, var(--text) 45%, var(--muted));
+  zoom: var(--zoom, 1);
+  position: absolute;
+  right: calc(40px / var(--zoom, 1) + 8px); /* 8px from the entrance */
+  width: 270px;
+  box-sizing: border-box;
+  padding: 5px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  background: var(--glass);
+  color: var(--text);
+  font: var(--size-normal) / var(--line-height) system-ui, sans-serif;
+  box-shadow: 0 2px 12px #00000030;
+}
+
+.rows {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+
+.row.open {
+  background: color-mix(in srgb, var(--line) 22%, transparent);
+}
+
+:is(.row, .big, .step, .back, .tile, .past, .project, .sure):hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 5px;
+}
+
+:is(.pick, .tile) svg {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+:is(.pick, .tile, .past, .project) span,
+.pick small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.needs .pick {
+  font-weight: 600;
+}
+
+/* shows when you point at a chat that has nothing going on */
+.remove {
+  flex: none;
+  width: 26px;
+  line-height: 26px;
+  text-align: center;
+  font-size: 16px;
+  color: var(--soft);
+  opacity: 0;
+}
+
+.row:hover .remove,
+.remove:focus-visible {
+  opacity: 1;
+}
+
+/* a chat's title, and its project under it */
+.two {
+  min-width: 0;
+}
+
+.two :is(span, small) {
+  display: block;
+}
+
+.two small {
+  font-weight: 400;
+}
+
+:is(.two, .past, .project) small {
+  font-size: var(--size-small);
+  line-height: 15px;
+  color: var(--soft);
+}
+
+.project {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.project span {
+  flex: 1;
+}
+
+/* a line above the usual folder, if others are open */
+.usual:not(:first-child) {
+  margin-top: 5px;
+  padding-top: 5px;
+}
+
+.sure {
+  display: block;
+  width: 100%;
+  padding: 7px;
+  border-radius: 8px;
+  text-align: center;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--line) 22%, transparent);
+}
+
+/* the five buttons under the chats */
+.buttons {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+}
+
+.rows:not(:empty) + .buttons {
+  margin-top: 5px;
+  padding-top: 5px;
+  position: relative;
+}
+
+/* a line, if there are chats above; and above the usual folder */
+.usual:not(:first-child) {
+  position: relative;
+}
+
+.rows:not(:empty) + .buttons::before,
+.usual:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  inset: 0 6px auto;
+  border-top: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+}
+
+.big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 58px;
+  border-radius: 9px;
+}
+
+.big :is(svg, b) {
+  width: 24px;
+  height: 24px;
+}
+
+.big b {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.drawn {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.size {
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+}
+
+.size span {
+  flex: 1;
+}
+
+.size output {
+  width: 42px;
+  text-align: center;
+}
+
+.step {
+  width: 32px;
+  line-height: 35px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 17px;
+}
+
+.step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* the top of the other pages */
+.back {
+  display: block;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.back::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 9px 1px 2px;
+  border: solid currentColor;
+  border-width: 0 0 1.6px 1.6px;
+  rotate: 45deg;
+}
+
+.themes {
+  display: grid;
+  grid-template-columns: 127px 1fr;
+  row-gap: 8px;
+}
+
+.tile {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.tile.on {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--line) 22%, transparent);
+}
+
+.past {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+.past :is(span, small) {
+  display: block;
+}
+
+.rows p {
+  margin: 0;
+  padding: 7px 10px;
+  color: var(--soft);
+}

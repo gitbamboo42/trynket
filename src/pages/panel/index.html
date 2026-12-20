@@ -1,0 +1,24 @@
+<!doctype html>
+<html class="folded">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; img-src 'self' data: picture:"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="frame">
+      <div id="border"></div>
+      <svg id="sticker" aria-hidden="true"></svg>
+      <div id="edge-left" class="edge" title="Drag to make it wider, double-click for the usual width"></div>
+      <div id="edge-top" class="edge" title="Drag to make it taller, double-click for the full height"></div>
+      <div id="corner" title="Drag to resize, double-click for the usual size"></div>
+      <button id="fold" type="button" title="Fold away" aria-label="Fold the chat away">
+        <span><svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1.5 4 L6.5 4" /></svg></span>
+      </button>
+    </div>
+    <script type="module" src="main.tsx"></script>
+  </body>
+</html>

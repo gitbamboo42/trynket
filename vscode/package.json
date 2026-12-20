@@ -1,0 +1,12 @@
+{
+  "name": "trynket",
+  "displayName": "trynket",
+  "description": "Tells trynket, on this computer only, which file is open and which lines are selected, and lets its chats work on the server VS Code is connected to.",
+  "version": "0.2.0",
+  "publisher": "trynket",
+  "license": "MIT",
+  "engines": { "vscode": "^1.90.0" },
+  "extensionKind": ["ui"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js"
+}

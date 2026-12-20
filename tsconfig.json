@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    // Electron, Node and Vite run the .ts files as they are. TypeScript only checks.
+    "noEmit": true,
+    "strict": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node", "vite/client"],
+    "paths": { "@/*": ["./src/pages/panel/*"] }
+  },
+  "include": ["src", "test", "vite.config.ts", "vite.server.config.ts"]
+}
