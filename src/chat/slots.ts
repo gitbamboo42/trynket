@@ -9,12 +9,14 @@ import { EventEmitter } from "node:events";
 import { basename } from "node:path";
 import type { CompactionUpdate, SessionUpdate, ToolCall, ToolCallUpdate } from "@agentclientprotocol/sdk";
 import { AgentSession, changesOf, textOf, toSettings } from "./agent.ts";
-import { COMPACT, factsOf, noteIn, readTimes, type Times } from "./claude.ts";
+import { factsOf, noteIn, readTimes, type Times } from "./claude.ts";
 import { droppedNote, editorNote, splitDropped, splitNote } from "./notes.ts";
 import type {
   AgentEvents, AgentSpec, Answers, Command, Dropped, EditorFile, Image, Item, ItemOf, Machine, NewItem, PastChat, PermissionAsked, Plan, QuestionAsked,
   SavedChat, Server, Setting, SlotEvents, SlotState, Status, Step, ToolServer, View, Waiting,
 } from "../types.ts";
+
+const COMPACT = "/compact";
 
 interface SlotOptions {
   spec: AgentSpec;
@@ -34,6 +36,7 @@ export class Slot extends EventEmitter<SlotEvents> {
   starting: Promise<void> | null = null; // while it starts and opens the chat
 
   // The chat. setChat() starts these over.
+  private chatKey = 0;
   sessionId: string | null = null;
   cwd: string | null = null;
   server: Server | null = null; // where the agent and its files are; null for this computer
@@ -61,7 +64,7 @@ export class Slot extends EventEmitter<SlotEvents> {
   private unseen = false; // finished while the user was looking elsewhere
   private failed = false; // hit an error the user has not seen yet
 
-  private readonly spec: AgentSpec;
+  readonly spec: AgentSpec;
   private readonly appRoot: string;
   private readonly defaultCwd: () => string;
   private readonly watching: () => boolean;
@@ -85,6 +88,7 @@ export class Slot extends EventEmitter<SlotEvents> {
 
   // Forget the chat held now and hold this one. sessionId null means a new chat.
   private setChat(sessionId: string | null, cwd: string | null, server: Server | null): void {
+    this.chatKey++;
     this.sessionId = sessionId;
     this.cwd = cwd;
     this.server = server;
@@ -129,7 +133,7 @@ export class Slot extends EventEmitter<SlotEvents> {
   get saved(): SavedChat | null {
     if (!this.used || !this.sessionId || !this.cwd) return null;
     const { sessionId, cwd, server, title, waiting, unseen } = this;
-    return { sessionId, cwd, ...(server && { server }), ...(title && { title }), ...(waiting.length > 0 && { waiting }), ...(unseen && { unseen }) };
+    return { agentId: this.spec.id, sessionId, cwd, ...(server && { server }), ...(title && { title }), ...(waiting.length > 0 && { waiting }), ...(unseen && { unseen }) };
   }
 
   status(): Status {
@@ -146,7 +150,7 @@ export class Slot extends EventEmitter<SlotEvents> {
 
   // Everything the panel needs to draw this chat.
   view(): View {
-    return { ...this.status(), items: this.items, commands: this.commands, waiting: this.waiting };
+    return { chatKey: this.chatKey, agentName: this.spec.name, ...this.status(), items: this.items, commands: this.commands, waiting: this.waiting };
   }
 
   // ---------------------------------------------------------------- items
@@ -227,11 +231,10 @@ export class Slot extends EventEmitter<SlotEvents> {
 
   private sendNext(): void {
     if (this.busy || !this.waiting.length) return;
-    // Claude Code makes a full chat shorter by itself. If it did not, ask for it
-    // once: the next message would not fit.
+    // Only ask for compaction if this session advertised it, and only once.
     if (this.full !== null && this.full >= 1 && this.canRelease && !this.releasing) {
       this.releasing = true;
-      return this.say({ text: COMPACT, images: [], files: [], editor: null });
+      if (this.waiting[0].text !== COMPACT) return this.say({ text: COMPACT, images: [], files: [], editor: null });
     }
     const [next, ...rest] = this.waiting;
     this.waiting = rest;
@@ -396,7 +399,13 @@ export class Slot extends EventEmitter<SlotEvents> {
     } catch (err) {
       if (this.agent !== agent) return;
       this.stop();
-      this.fail(`Could not start ${this.spec.name}: ${err instanceof Error ? err.message : err}`);
+      let message = err instanceof Error ? err.message : String(err);
+      if (this.spec.id === "codex" && err instanceof Error && "code" in err && err.code === -32000) {
+        message = this.server
+          ? `Sign in on ${this.server.name} with codex-acp login, then try again.`
+          : "Sign in with codex login or run npx codex-acp login in the trynket folder, then try again.";
+      }
+      this.fail(`Could not start ${this.spec.name}: ${message}`);
       throw err;
     }
     if (this.agent !== agent) return;
@@ -412,7 +421,7 @@ export class Slot extends EventEmitter<SlotEvents> {
     this.replayAt = 0;
     this.steps.clear();
     this.loading = true;
-    this.times = await (agent.machine?.times(chat.sessionId) ?? readTimes(chat.sessionId));
+    if (this.spec.id !== "codex") this.times = await (agent.machine?.times(chat.sessionId) ?? readTimes(chat.sessionId));
     if (this.agent !== agent) return false;
     const found = agent.canLoad && (await agent.loadSession(chat.sessionId, chat.cwd));
     if (this.agent !== agent) return false;

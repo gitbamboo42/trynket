@@ -2,23 +2,29 @@
 // in each chat lives in chat/slots.ts.
 
 import { AgentSession } from "../chat/agent.ts";
+import { pastSessions } from "../chat/history.ts";
 import { Slot } from "../chat/slots.ts";
-import type { PastChat, Project, SavedChat } from "../types.ts";
+import type { AgentSpec, PastChat, Project, SavedChat } from "../types.ts";
 import { restartWhenQuiet } from "./restart.ts";
 import { toolServer } from "./listen.ts";
 import { waitForServer } from "./remote.ts";
-import { agents, appRoot, defaultCwd, saveState, slots, state } from "./state.ts";
+import { agents, appRoot, defaultCwd, lastAgent, saveState, slots, state } from "./state.ts";
 import { closePanel, forgetSlot, notify, openSlot, panel, showChats, toPanel, watching } from "./windows.ts";
 
 export const HISTORY_SIZE = 12; // how many past chats to show
 
 let nextSlot = 1;
-for (const saved of state.chats ?? []) if (saved) addSlot(saved);
+for (const saved of state.chats ?? []) {
+  if (saved && (!saved.agentId || agents.some((a) => a.id === saved.agentId))) addSlot(saved);
+}
 
-export function addSlot(saved: SavedChat | null): number {
+export function addSlot(saved: SavedChat | null, agentId = saved?.agentId): number {
+  // Before agent selection, every saved session belonged to the first configured agent.
+  const spec = agentId ? agents.find((a) => a.id === agentId) : saved ? agents[0] : lastAgent();
+  if (!spec) throw new Error(`Unknown agent: ${agentId}`);
   const i = nextSlot++;
   const slot = new Slot({
-    spec: agents[0],
+    spec,
     appRoot,
     saved,
     defaultCwd,
@@ -51,16 +57,21 @@ export function addSlot(saved: SavedChat | null): number {
 }
 
 // A chat nobody has used yet is as good as a new one.
-function emptySlot(): number | undefined {
-  return [...slots].find(([, slot]) => slot.title === null && slot.state !== "needs")?.[0];
+function emptySlot(agentId: string): number | undefined {
+  return [...slots].find(([, slot]) => slot.spec.id === agentId && slot.title === null && slot.state === "free")?.[0];
 }
 
-export function newChat({ folder, server }: Pick<Project, "folder" | "server"> = { folder: null, server: null }): void {
+export function newChat(
+  { folder, server, agentId = lastAgent().id }: Pick<Project, "folder" | "server"> & { agentId?: string } = { folder: null, server: null },
+): void {
+  if (!agents.some((agent) => agent.id === agentId)) return;
   const cwd = folder ?? defaultCwd();
-  const i = emptySlot() ?? addSlot(null);
+  const i = emptySlot(agentId) ?? addSlot(null, agentId);
   const slot = slots.get(i)!;
   const { cwd: before, server: serverBefore } = slot.status();
   if (cwd !== before || server?.id !== serverBefore?.id) slot.switchTo(null, cwd, null, server);
+  state.lastAgent = agentId;
+  saveState();
   showSlot(i);
 }
 
@@ -70,24 +81,26 @@ function showSlot(i: number): void {
   else openSlot(i);
 }
 
-// Past chats that are not in the list, newest first. A running agent can tell;
-// if there is none here, one starts just for this. A server is only asked while
-// a chat runs there.
+// Ask each local adapter and each connected server once. Other providers can
+// still show their history if one isn't signed in or has gone offline.
 export async function pastChats(): Promise<PastChat[]> {
-  const running = new Map([...slots.values()].filter((slot) => slot.agent).map((slot) => [slot.server?.id, slot]));
-  const local = running.get(undefined);
-  running.delete(undefined);
-  const lists = await Promise.all([
-    local ? local.pastChats() : askNewAgent(),
-    ...[...running.values()].map((slot) => slot.pastChats().catch(() => [])),
-  ]);
-  const chats = lists.flat().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const here = new Set([...slots.values()].map((slot) => slot.sessionId));
-  return chats.filter((chat) => !here.has(chat.sessionId)).slice(0, HISTORY_SIZE);
+  const sources = new Map<string, () => Promise<PastChat[]>>();
+  const source = (spec: AgentSpec, serverId?: string) => JSON.stringify([spec.id, serverId]);
+  for (const spec of agents) sources.set(source(spec), () => askNewAgent(spec));
+  for (const slot of slots.values()) {
+    if (slot.agent) sources.set(source(slot.spec, slot.server?.id), () => slot.pastChats());
+  }
+  const lists = await Promise.allSettled([...sources.values()].map((ask) => ask()));
+  const chats = lists.flatMap((list) => list.status === "fulfilled" ? list.value : []);
+  const archived = state.history ?? [];
+  if (lists.every((list) => list.status === "rejected") && !archived.length) throw new Error("No agent could load history.");
+
+  const open = [...slots.values()].map((slot) => slot.saved).filter((chat) => chat !== null);
+  return pastSessions(agents, [...chats, ...archived], open).slice(0, HISTORY_SIZE);
 }
 
-async function askNewAgent(): Promise<PastChat[]> {
-  const agent = new AgentSession(agents[0], appRoot);
+async function askNewAgent(spec: AgentSpec): Promise<PastChat[]> {
+  const agent = new AgentSession(spec, appRoot);
   try {
     await agent.connect();
     return await agent.listSessions();
@@ -96,12 +109,14 @@ async function askNewAgent(): Promise<PastChat[]> {
   }
 }
 
-// Put a past chat back in the list, and open it.
-export function reopenChat({ sessionId, cwd, title, server }: PastChat): void {
-  const here = [...slots].find(([, slot]) => slot.sessionId === sessionId)?.[0];
-  const empty = emptySlot();
+// Put a past chat back in the list, and open it without changing the last agent.
+export function reopenChat({ agentId, sessionId, cwd, title, server }: PastChat): void {
+  if (!agentId || !agents.some((a) => a.id === agentId)) return;
+  const here = [...slots].find(([, slot]) => slot.sessionId === sessionId && slot.spec.id === agentId && slot.server?.id === server?.id)?.[0];
+  const empty = emptySlot(agentId);
   if (here === undefined && empty !== undefined) slots.get(empty)!.switchTo(sessionId, cwd, title, server ?? null);
-  showSlot(here ?? empty ?? addSlot({ sessionId, cwd, title, server }));
+  showSlot(here ?? empty ?? addSlot({ agentId, sessionId, cwd, title, server }));
+  state.history = state.history?.filter((chat) => chat.agentId !== agentId || chat.sessionId !== sessionId || chat.server?.id !== server?.id);
   saveState();
 }
 
@@ -110,6 +125,13 @@ export function removeChat(i: number): void {
   const slot = slots.get(i);
   if (slot?.state !== "free") return; // never stop work, or lose a question
   if (watching(i)) closePanel(true); // its chat is gone, so there is nothing to fade out
+  // Keep remote chats in History after the last agent on that server stops.
+  const saved = slot.saved;
+  if (saved?.server) {
+    const { agentId, sessionId, server, cwd } = saved;
+    const entry = { agentId, sessionId, server, cwd, title: slot.title ?? "Untitled chat", updatedAt: new Date().toISOString() };
+    state.history = [entry, ...(state.history ?? [])].slice(0, HISTORY_SIZE);
+  }
   slot.removeAllListeners(); // its last words would put it back
   slot.stop();
   slots.delete(i);

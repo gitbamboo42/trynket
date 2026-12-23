@@ -106,7 +106,7 @@ function hookReceived(body: string): void {
   };
 
   const sessionId = field("session_id");
-  const [i, slot] = [...slots].find(([, s]) => s.sessionId && s.sessionId === sessionId) ?? [];
+  const [i, slot] = [...slots].find(([, s]) => !s.server && s.spec.id !== "codex" && s.sessionId && s.sessionId === sessionId) ?? [];
   // A chat trynket runs itself already reports through its agent.
   if (slot?.agent) return;
   const title = field("hook_event_name") === "Notification" ? "Claude Code needs you" : "Claude Code is done";

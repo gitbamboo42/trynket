@@ -578,3 +578,40 @@
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }
 }
+
+.agent-name {
+  color: var(--link);
+  font-size: var(--size-small);
+  font-weight: 650;
+  padding: 0 9px 0 6px;
+  margin-right: 2px;
+  line-height: 1.15;
+  max-width: 11em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+#root .chat-menu {
+  margin-left: 4px;
+  width: 29px;
+  height: 29px;
+  color: var(--muted);
+  border-radius: 9px;
+}
+
+#root .chat-menu:last-child {
+  margin-right: -6px;
+}
+
+#root .chat-menu svg {
+  width: 17px;
+  height: 17px;
+}
+
+#root .chat-menu[aria-expanded="true"] {
+  color: var(--link);
+  background: var(--user);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link) 28%, transparent);
+}

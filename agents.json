@@ -3,20 +3,14 @@
     "id": "claude",
     "name": "Claude",
     "script": "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
-    "env": { "CLAUDE_CODE_THINKING_DISPLAY": "summarized" }
+    "env": {
+      "CLAUDE_CODE_THINKING_DISPLAY": "summarized"
+    }
   },
   {
-    "id": "local-qwen",
-    "name": "Local · qwen3-coder",
-    "script": "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
-    "env": {
-      "ANTHROPIC_BASE_URL": "http://localhost:11434",
-      "ANTHROPIC_AUTH_TOKEN": "ollama",
-      "ANTHROPIC_API_KEY": "",
-      "ANTHROPIC_MODEL": "qwen3-coder",
-      "ANTHROPIC_DEFAULT_OPUS_MODEL": "qwen3-coder",
-      "ANTHROPIC_DEFAULT_SONNET_MODEL": "qwen3-coder",
-      "ANTHROPIC_DEFAULT_HAIKU_MODEL": "qwen3-coder"
-    }
+    "id": "codex",
+    "name": "Codex",
+    "script": "node_modules/@agentclientprotocol/codex-acp/dist/index.js",
+    "remoteCommand": "codex-acp"
   }
 ]

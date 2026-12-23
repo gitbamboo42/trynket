@@ -3,7 +3,7 @@
 // each time it changes.
 
 import { useSyncExternalStore } from "react";
-import type { Draft, EditorLabel, Item, PanelInit, Theme, View } from "../../types.ts";
+import type { EditorLabel, Item, Menu, PanelInit, Theme, View } from "../../types.ts";
 
 export const api = window.trynket;
 
@@ -11,9 +11,8 @@ interface State {
   active: number | null; // the slot whose chat is open
   chats: Record<number, View>; // by slot
   commands: Record<string, string>; // trynket's own / commands: name -> description
-  menu: boolean; // the list of chats is open
+  menu: Menu | null;
   editor: EditorLabel | null; // the file open in the user's editor
-  draft: Draft; // the input box itself knows better while it is on the page
 }
 
 let state: State | null = null; // null until the first answer from the main process
@@ -68,14 +67,8 @@ export async function loadStore(): Promise<PanelInit> {
   const init = await api.invoke("panel:init");
   applyTheme(init.theme);
   const chats = Object.fromEntries(init.slots.map(({ slot, view }) => [slot, view]));
-  state = { active: init.active, chats, commands: init.commands, menu: false, editor: init.editor, draft: init.draft };
+  state = { active: init.active, chats, commands: init.commands, menu: null, editor: init.editor };
   return init;
-}
-
-// Remember what is typed, so it is still there after a restart.
-export function keepDraft(draft: Draft): void {
-  state!.draft = draft;
-  api.send("panel:draft", draft);
 }
 
 // Only call this after loadStore().

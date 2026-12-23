@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { findFile, vsCodeLink } from "../src/files.ts";
+import { findAgain, remember } from "../src/app/comeback.ts";
 import { findServer, serverName, waitForServer, windowConnects } from "../src/app/remote.ts";
 import { Slot } from "../src/chat/slots.ts";
 import type { AgentSpec, FromServer, SavedChat, Server, ToServer } from "../src/types.ts";
@@ -135,6 +136,52 @@ test("a chat on a server: its agent runs there, and it can be reopened", async (
   assert.deepEqual(await findServer(LAB.id)!.find("fake-agent.ts:3", import.meta.dirname), { path: FAKE, line: 3 });
   assert.equal(await findServer(LAB.id)!.find("nothing.ts", "/"), null);
   await assert.rejects(findServer(LAB.id)!.picture("a.png", "/"), /Not here/);
+});
+
+// What a restart does to a chat: it is written to a file, and found in a new list.
+function restart(t: TestContext, before: Slot, sessions: SavedChat[] = []) {
+  const saved = JSON.parse(JSON.stringify(remember(before)));
+  before.stop();
+  const slots = new Map(sessions.map((session, i) => [i + 1, chat(t, session).slot]));
+  const add = () => {
+    slots.set(slots.size + 1, chat(t).slot);
+    return slots.size;
+  };
+  const i = findAgain(saved, slots, add);
+  return { slots, slot: i === undefined ? undefined : slots.get(i), saved, add };
+}
+
+test("an unused chat on a server is still there after a restart", async (t) => {
+  const app = await setup(t);
+  await until(() => findServer(LAB.id));
+  const { slot: before } = chat(t);
+  before.switchTo(null, "/work/maize", null, LAB);
+  await until(() => !before.starting);
+  assert.equal(before.saved, null); // nobody used it, so it is not in the saved list
+
+  const { slot, saved, add } = restart(t, before);
+  assert.deepEqual([slot?.status().server, slot?.status().cwd], [LAB, "/work/maize"]);
+  await until(() => !slot!.starting && app.running.size === 1); // its agent runs on the server
+  assert.equal(slot!.cwd, "/work/maize");
+
+  // Without its folder it does not come back at all, rather than on this computer.
+  const none = new Map<number, Slot>();
+  assert.equal(findAgain({ ...saved, cwd: undefined }, none, add), undefined);
+  assert.equal(none.size, 0);
+});
+
+test("a restart keeps the folder of an unused chat here, and finds a used one", async (t) => {
+  const { slot: unused } = chat(t);
+  unused.switchTo(null, tmpdir(), null, null);
+  await until(() => !unused.starting);
+  const { slot } = restart(t, unused);
+  assert.deepEqual([slot?.status().server, slot?.status().cwd], [null, tmpdir()]);
+
+  const { slot: used, say } = chat(t);
+  await say("hi");
+  const after = restart(t, used, [used.saved!]);
+  assert.equal(after.slots.size, 1); // no second chat
+  assert.equal(after.slot?.sessionId, used.sessionId);
 });
 
 test("the agent from before may stop slowly", async (t) => {

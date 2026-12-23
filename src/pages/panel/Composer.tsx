@@ -6,14 +6,13 @@ import { type ClipboardEvent, type KeyboardEvent, type ReactNode, useEffect, use
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentMedia, AttachmentTitle } from "@/components/ui/attachment";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
-import type { Command, EditorLabel, View, Waiting } from "../../types.ts";
+import type { Command, Dropped, EditorLabel, Image, View, Waiting } from "../../types.ts";
 import { ChatLine } from "./ChatLine.tsx";
+import { appCommand, type ListedCommand, suggestions } from "./commands.ts";
 import { canTake, take } from "./drop.ts";
-import { api, getStore, keepDraft } from "./store.ts";
+import { api } from "./store.ts";
 
 const THIS = navigator.platform.startsWith("Mac") ? "this Mac" : "this computer";
-
-type ListedCommand = Command & { group: string };
 
 export function focusInput(): void {
   document.getElementById("input")?.focus();
@@ -27,10 +26,10 @@ interface ComposerProps {
 }
 
 export function Composer({ slot, chat, ownCommands, editor }: ComposerProps) {
-  const [text, setText] = useState(() => getStore().draft.text);
-  const [images, setImages] = useState(() => getStore().draft.images);
-  const [files, setFiles] = useState(() => getStore().draft.files);
-  // What is typed stays when you go to a chat on another computer, but these files cannot go there.
+  const [text, setText] = useState("");
+  const [images, setImages] = useState<Image[]>([]);
+  const [files, setFiles] = useState<Dropped[]>([]);
+  // A file dropped from VS Code may be on another computer.
   const here = files.filter((file) => file.server === chat.server?.id);
   const away = files.filter((file) => !here.includes(file));
   const [picked, setPicked] = useState(0);
@@ -43,8 +42,7 @@ export function Composer({ slot, chat, ownCommands, editor }: ComposerProps) {
   const attached = takenOff === open ? null : editor;
   const input = useRef<HTMLTextAreaElement>(null);
 
-  useEffect(focusInput, [slot]);
-  useEffect(() => keepDraft({ text, images, files }), [text, images, files]);
+  useEffect(focusInput, []);
 
   // As tall as its text.
   useLayoutEffect(() => {
@@ -53,9 +51,7 @@ export function Composer({ slot, chat, ownCommands, editor }: ComposerProps) {
     box.style.height = `${box.scrollHeight}px`;
   }, [text]);
 
-  // What's typed, if it is the start of a / command: "/" then letters, no space yet.
-  const typed = /^\/(\S*)$/.exec(text)?.[1].toLowerCase();
-  const shown = typed === undefined || dismissed ? [] : allCommands(ownCommands, chat.commands).filter((c) => c.name.toLowerCase().startsWith(typed));
+  const shown = dismissed ? [] : suggestions(text, ownCommands, chat.commands, chat.agentName);
   const on = Math.min(picked, shown.length - 1);
 
   const change = (value: string) => {
@@ -63,16 +59,16 @@ export function Composer({ slot, chat, ownCommands, editor }: ComposerProps) {
     setPicked(0);
     setDismissed(false);
   };
-  const complete = (command: Command) => change(`/${command.name} `);
+  const complete = (command: Command) => change(command.name + " ");
 
   const send = () => {
     const message = text.trim();
     // After an error, Enter in an empty box sends the message that still waits.
     if (!message && !images.length && !here.length && (chat.busy || !chat.waiting.length)) return;
-    const m = /^\/(\S+)\s*([\s\S]*)$/.exec(message);
-    if (m && m[1].toLowerCase() in ownCommands) {
+    const command = appCommand(message, ownCommands);
+    if (command) {
       // trynket's own commands run even while the agent is busy or stuck
-      api.send("panel:command", { slot, name: m[1].toLowerCase(), arg: m[2].trim() });
+      api.send("panel:command", { slot, ...command });
       return change("");
     }
     api.send("panel:send", { slot, text: message, images, files: here, withFile: attached !== null });
@@ -106,7 +102,7 @@ export function Composer({ slot, chat, ownCommands, editor }: ComposerProps) {
     } else if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       // Enter on a half-typed command picks it; on a whole one, runs it.
-      if (listOpen && shown[on].name.toLowerCase() !== typed) complete(shown[on]);
+      if (listOpen && shown[on].name.toLowerCase() !== text.toLowerCase()) complete(shown[on]);
       else send();
     }
   };
@@ -150,7 +146,7 @@ export function Composer({ slot, chat, ownCommands, editor }: ComposerProps) {
             <div className="flex items-start gap-1 px-3.5 pt-2.5 text-xs">
               <span className="min-w-0 flex-1 wrap-break-word">
                 {nameOf(away[0].path)}
-                {away.length > 1 ? ` and ${away.length - 1} more are` : " is"} not on {chat.server?.name ?? THIS}, where this chat runs, so Claude can’t open {away.length > 1 ? "them" : "it"}.
+                {away.length > 1 ? ` and ${away.length - 1} more are` : " is"} not on {chat.server?.name ?? THIS}, where this chat runs, so {chat.agentName} can’t open {away.length > 1 ? "them" : "it"}.
               </span>
               <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1" aria-label="Take off" title="Take off" onClick={() => setFiles(here)}>
                 <XIcon />
@@ -173,7 +169,7 @@ export function Composer({ slot, chat, ownCommands, editor }: ComposerProps) {
               Drop to add
             </div>
           )}
-          <ChatLine key={slot} slot={slot} chat={chat} attached={attached} onTakeOff={() => setTakenOff(open)} />
+          <ChatLine slot={slot} chat={chat} attached={attached} onTakeOff={() => setTakenOff(open)} />
         </BubbleContent>
       </Bubble>
     </div>
@@ -269,13 +265,6 @@ function WaitingList({ slot, chat, onEdit }: { slot: number; chat: View; onEdit:
   );
 }
 
-function allCommands(ownCommands: Record<string, string>, agentCommands: Command[]): ListedCommand[] {
-  const own = Object.entries(ownCommands).map(([name, description]) => ({ name, description, group: "trynket" }));
-  // trynket's names win if the agent ever has a command with the same name
-  const theirs = agentCommands.filter((c) => !(c.name in ownCommands)).map((c) => ({ ...c, group: "Claude Code" }));
-  return [...own, ...theirs];
-}
-
 function Commands({ shown, on, onPick }: { shown: ListedCommand[]; on: number; onPick: (command: Command) => void }) {
   const onRow = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -295,7 +284,7 @@ function Commands({ shown, on, onPick }: { shown: ListedCommand[]; on: number; o
                 onPick(c);
               }}
             >
-              <span className="min-w-18 flex-none font-mono text-code leading-relaxed">/{c.name}</span>
+              <span className="min-w-18 flex-none font-mono text-code leading-relaxed">{c.name}</span>
               <span className="truncate text-muted-foreground">{c.description}</span>
             </div>
           </div>

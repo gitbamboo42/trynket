@@ -1,16 +1,24 @@
-# Use another agent or a local model
+# Choose or add an agent
 
-trynket uses the first entry in [agents.json](../agents.json). To use another agent, put its entry first and restart trynket.
+Click the chat bubble, then **New**. Pick an agent at the bottom and click a folder. The selection is remembered only when you start a chat. Reopening an older chat keeps its original agent and leaves the next selection alone.
+
+The choices come from [agents.json](../agents.json). The first entry is used before you have chosen an agent. Give each agent a unique, stable `id` so saved chats can find it after a restart. Restart trynket after editing this file.
 
 An entry runs a Node script (`script`) or a program on your PATH (`command` and `args`). It can also set `env` variables.
 
-## Local models
+## Commands
 
-The **Local** entry runs Claude Code with a model from Ollama (version 0.14 or newer). Change the model name to one you have pulled. The model needs a large context window, 64k tokens or more.
+Type `/` to see trynket's commands and the commands the current chat's agent offers. Trynket handles its own names, such as `/theme` and `/new`, even if an agent offers the same name. Other input goes to the current agent. In Codex, type `$` to narrow the list to skills.
+
+Switching chats or restarting trynket clears unsent text and attachments. Messages already in the queue stay with their chat.
+
+## Codex
+
+The [Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp) and a compatible Codex CLI are installed with trynket. If you already use the Codex CLI, your existing login works. Otherwise, sign in from the trynket folder with `npx codex-acp login`.
 
 ## Other agents
 
-Any agent that speaks ACP should work. For example, Gemini CLI:
+To add another agent, including a local model with an ACP adapter, add an entry to `agents.json`. For example, this entry runs Gemini CLI.
 
 ```json
 { "id": "gemini", "name": "Gemini", "command": "gemini", "args": ["--acp"] }

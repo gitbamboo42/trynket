@@ -1,21 +1,18 @@
-// The list you get from the gear in the chat, or from the entrance when more chats
-// need you. Its pages:
-//   chats   every chat, and the buttons New, History, Theme, Size and Quit
-//   new     where to start a new chat: the folders open in VS Code, and the usual one
-//   past    History: chats that are off the list
-//   themes  click one to change the look; the list stays open to try another
-//   sizes   how large the text and the icon are
-//   quit    asks first, when an agent is still working
+// The Chats and Settings buttons share the entrance window. New chat holds
+// a tentative agent choice until the user picks a folder.
 
 import { whereAndWhen } from "../when.ts";
-import type { ListedChat, PastChat, Project, SceneInit, Sizes, SlotState, Theme } from "../../types.ts";
+import type { ListedChat, Menu, PastChat, Project, SceneInit, Sizes, SlotState, Theme } from "../../types.ts";
 
 const api = window.trynket;
 const list = document.getElementById("list")!;
 const MARGIN = 10; // to the window's edges
 const GAP = 8; // to the input box of the chat
 
-type Page = "chats" | "new" | "past" | "themes" | "sizes" | "quit";
+type Page = Menu | "new" | "past" | "quit";
+let agents: SceneInit["agents"] = [];
+let lastAgent: string;
+let selected: string;
 
 let page: Page = "chats";
 let past: PastChat[] | string = ""; // or what to say instead
@@ -30,7 +27,7 @@ let theme: Theme;
 let place = { at: 0, above: false };
 
 export function startList(init: SceneInit): void {
-  ({ theme, themes, sizes, chats, projects } = init);
+  ({ theme, themes, sizes, chats, projects, agents, lastAgent } = init);
   listSize(init.size);
 }
 
@@ -40,7 +37,8 @@ export function listOpen(): boolean {
 
 // above: the height of the input box in the chat, in px of the screen; null for next to
 // the entrance, whose middle is at this height in the window.
-export function openList(first: "chats" | "new", above: number | null, entrance: number): void {
+export function openList(first: Menu | "new", above: number | null, entrance: number, previousAgent: string): void {
+  lastAgent = previousAgent;
   place = above === null ? { at: entrance * (size.icon / 100), above: false } : { at: above, above: true };
   list.hidden = false;
   go(first);
@@ -49,7 +47,7 @@ export function openList(first: "chats" | "new", above: number | null, entrance:
 export function closeList(): void {
   if (list.hidden) return;
   list.hidden = true;
-  api.send("scene:list-open", false);
+  api.send("scene:list-open", null);
   list.replaceChildren();
 }
 
@@ -67,13 +65,14 @@ export function listProjects(next: Project[]): void {
 // else: it must not move away under the mouse.
 export function listTheme(next: Theme): void {
   theme = next;
+  if (page === "settings" || page === "chats") draw();
 }
 
 // The page is as large as the icon, the list as large as the text.
 export function listSize(next: Sizes): void {
   size = next;
   list.style.setProperty("--zoom", String(zoom()));
-  if (page === "sizes") draw();
+  if (page === "settings") draw();
 }
 
 function zoom(): number {
@@ -81,14 +80,17 @@ function zoom(): number {
 }
 
 function go(next: Page): void {
+  if (next === "new") selected = lastAgent;
   page = next;
+  list.dataset.page = page;
+  list.querySelector(".rows")?.scrollTo(0, 0);
   draw();
 }
 
 function draw(): void {
   if (list.hidden) return;
   const scrolled = list.querySelector(".rows")?.scrollTop ?? 0;
-  list.replaceChildren(...{ chats: chatsPage, new: newPage, past: pastPage, themes: themesPage, sizes: sizesPage, quit: quitPage }[page]());
+  list.replaceChildren(...{ chats: chatsPage, new: newPage, past: pastPage, settings: settingsPage, quit: quitPage }[page]());
   list.querySelector(".rows")!.scrollTop = scrolled;
   placeList();
 }
@@ -112,14 +114,8 @@ function chatsPage(): HTMLElement[] {
     box("rows", ...chats.map(chatRow)),
     box(
       "buttons",
-      bigButton(PLUS, "New", () => {
-        if (projects.length > 1) go("new");
-        else startIn(projects[0]);
-      }),
+      bigButton(PLUS, "New", () => go("new")),
       bigButton(CLOCK, "History", openPast),
-      bigButton(icon(theme, "needs"), "Theme", () => go("themes")),
-      bigButton("<b>Aa</b>", "Size", () => go("sizes")),
-      bigButton(POWER, "Quit", () => (working() ? go("quit") : api.send("scene:quit"))),
     ),
   ];
 }
@@ -135,15 +131,36 @@ function quitPage(): HTMLElement[] {
 // ---------------------------------------------------------------- a new chat
 
 function newPage(): HTMLElement[] {
-  const usual = projects.at(-1)!;
-  return [back("New chat in"), box("rows", ...projects.slice(0, -1).map(projectRow), box("usual", projectRow(usual)))];
+  const options = agents.map(({ id, name }) => {
+    const choice = button("agent", "", () => {
+      selected = id;
+      draw();
+      list.querySelector<HTMLButtonElement>(".agent.on")?.focus({ preventScroll: true });
+    });
+    const on = selected === id;
+    choice.classList.toggle("on", on);
+    choice.setAttribute("aria-pressed", String(on));
+    choice.title = name;
+    if (id === "claude" || id === "codex") choice.innerHTML = id === "claude" ? CLAUDE : CODEX;
+    choice.append(text("span", id === "claude" ? "Claude Code" : name));
+    if (on) choice.insertAdjacentHTML("beforeend", CHECK);
+    return choice;
+  });
+  return [
+    back("New chat"),
+    text("h3", "Choose a folder to start"),
+    box("rows", ...projects.map(projectRow)),
+    box("agents", text("h3", "Agent"), box("choices", ...options)),
+  ];
 }
 
 function projectRow(project: Project): HTMLElement {
   const { name, folder, server } = project;
   if (folder === null) return text("p", "Open a folder in your server window to chat there.");
   const made = button("project", "", () => startIn(project));
+  made.innerHTML = server ? SERVER : FOLDER;
   made.append(text("span", name), text("small", server?.name ?? THIS));
+  made.insertAdjacentHTML("beforeend", ARROW);
   made.title = folder;
   return made;
 }
@@ -152,7 +169,7 @@ const THIS = navigator.platform.startsWith("Mac") ? "this Mac" : "this computer"
 
 function startIn(project: Project): void {
   closeList();
-  api.send("scene:new", project);
+  api.send("scene:new", { ...project, agentId: selected });
 }
 
 // ---------------------------------------------------------------- more pages
@@ -161,6 +178,15 @@ const drawing = (paths: string) => `<svg viewBox="0 0 20 20" aria-hidden="true" 
 const PLUS = drawing('<path d="M10 4V16M4 10H16"/>');
 const POWER = drawing('<path d="M10 3V9.5M6 5.2a6.5 6.5 0 1 0 8 0"/>');
 const CLOCK = drawing('<circle cx="10" cy="10" r="7"/><path d="M10 6V10.3L12.8 12"/>');
+
+const FOLDER = drawing('<path d="M2 4h6l2 2h8v10H2z"/>');
+const SERVER = drawing('<path d="M2 3h16v6H2zM2 11h16v6H2zM5 6h1m-1 8h1"/>');
+const ARROW = drawing('<path d="M8 5l5 5-5 5"/>');
+const CHECK = drawing('<path d="M3 10l4 4L17 4"/>');
+const CODEX = '<svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#213937"/><path d="M7 9l5 5-5 5m8 0h6" stroke="white" fill="none" stroke-width="2" stroke-linecap="round"/></svg>';
+const CLAUDE = '<svg viewBox="0 0 28 28" aria-hidden="true">' + Array.from({ length: 6 }, (_, i) =>
+  `<path d="M14 2v24" transform="rotate(${i * 30} 14 14)" stroke="#cb724e" stroke-width="3" stroke-linecap="round"/>`
+).join("") + '</svg>';
 
 function bigButton(picture: string, name: string, onClick: () => void): HTMLElement {
   const made = button("big", "", onClick);
@@ -188,8 +214,15 @@ function chatRow({ slot, title, where, state, open }: ListedChat): HTMLElement {
   return row;
 }
 
-function sizesPage(): HTMLElement[] {
-  return [back("Size"), box("rows", sizeRow("Text", "text"), sizeRow("Icon", "icon"))];
+function settingsPage(): HTMLElement[] {
+  const quit = button("quit", "", () => (working() ? go("quit") : api.send("scene:quit")));
+  quit.innerHTML = POWER;
+  quit.append("Quit trynket");
+  return [
+    box("rows", text("h3", "Theme"), box("themes", ...themes.map(themeTile)),
+      box("sizes", sizeRow("Text size", "text"), sizeRow("Icon size", "icon"))),
+    box("footer", quit),
+  ];
 }
 
 function sizeRow(name: string, what: keyof Sizes): HTMLElement {
@@ -206,16 +239,10 @@ function stepButton(sign: string, name: string, what: keyof Sizes, step: number)
   return made;
 }
 
-function themesPage(): HTMLElement[] {
-  return [back("Theme"), box("rows themes", ...themes.map(themeTile))];
-}
-
 function themeTile(choice: Theme): HTMLElement {
-  const made = button("tile", "", () => {
-    api.send("scene:theme", choice.key);
-    for (const tile of list.querySelectorAll(".tile")) tile.classList.toggle("on", tile === made);
-  });
+  const made = button("tile", "", () => api.send("scene:theme", choice.key));
   made.classList.toggle("on", choice.key === theme.key);
+  made.setAttribute("aria-pressed", String(choice.key === theme.key));
   made.innerHTML = icon(choice, "needs");
   made.append(text("span", choice.name));
   return made;
@@ -246,14 +273,15 @@ function pastRow(chat: PastChat): HTMLElement {
     api.send("scene:reopen", chat);
   });
   made.title = chat.title;
-  made.append(text("span", chat.title), text("small", whereAndWhen(chat)));
+  const name = agents.find((agent) => agent.id === chat.agentId)?.name;
+  made.append(text("span", chat.title), text("small", [name, whereAndWhen(chat)].filter(Boolean).join(" · ")));
   return made;
 }
 
 // ---------------------------------------------------------------- pieces
 
 function back(title: string): HTMLElement {
-  const made = button("back", title, () => go("chats"));
+  const made = button("back", title, () => go(page === "quit" ? "settings" : "chats"));
   made.title = "Back";
   return made;
 }

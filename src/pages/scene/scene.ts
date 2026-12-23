@@ -14,7 +14,7 @@
 import "./scene.css";
 import "./moves.css";
 import { closeList, listChats, listOpen, listProjects, listSize, listTheme, openList, placeList, startList } from "./list.ts";
-import type { ListedChat, SlotState, Theme } from "../../types.ts";
+import type { ListedChat, Menu, SlotState, Theme } from "../../types.ts";
 
 const api = window.trynket;
 const layer = new URLSearchParams(location.search).get("layer") ?? "";
@@ -57,6 +57,8 @@ function showTheme(next: Theme): void {
   root.setProperty("--muted", theme.chat.muted);
   root.setProperty("--hover", theme.chat.code);
   root.setProperty("--line", theme.line);
+  root.setProperty("--link", theme.chat.link);
+  root.setProperty("--user", theme.chat.user);
   const { y, size } = theme.box;
   entrance.style.top = `${window.innerHeight - HEIGHT + y * SCALE}px`;
   entrance.style.height = `${size * SCALE}px`;
@@ -97,6 +99,7 @@ window.addEventListener("mousemove", (e) => {
 
 document.addEventListener("mouseleave", () => setInteractive(false));
 
+let lastMenu: Menu | null = null;
 let hidden = -Infinity; // when the list was closed
 const SAME_CLICK = 400; // ms
 
@@ -134,12 +137,13 @@ api.on("scene:chats", (next) => {
 });
 api.on("scene:projects", listProjects);
 api.on("scene:size", listSize);
-api.on("scene:list", ({ page, above }) => {
+api.on("scene:list", ({ page, above, lastAgent }) => {
   if (layer !== "entrance") return;
-  // The gear was clicked to close the list: the click took the focus, which did it.
-  if (above !== null && performance.now() - hidden < SAME_CLICK) return;
-  openList(page, above, window.innerHeight - entrance.offsetTop - entrance.offsetHeight / 2);
-  api.send("scene:list-open", true);
+  // Clicking the same button blurs this window first. The other button should switch menus.
+  if (above !== null && page === lastMenu && performance.now() - hidden < SAME_CLICK) return;
+  lastMenu = page === "settings" ? "settings" : "chats";
+  openList(page, above, window.innerHeight - entrance.offsetTop - entrance.offsetHeight / 2, lastAgent);
+  api.send("scene:list-open", lastMenu);
 });
 window.addEventListener("resize", () => {
   if (!theme) return;

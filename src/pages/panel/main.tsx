@@ -18,7 +18,7 @@ function App() {
       {Object.entries(chats).map(([slot, each]) => (
         <Chat key={slot} slot={Number(slot)} chat={each} open={Number(slot) === active} />
       ))}
-      <Composer slot={active} chat={chat} ownCommands={commands} editor={editor?.server === chat.server?.id ? editor : null} />
+      <Composer key={`${active}:${chat.chatKey}`} slot={active} chat={chat} ownCommands={commands} editor={editor?.server === chat.server?.id ? editor : null} />
     </>
   );
 }

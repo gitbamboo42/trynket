@@ -12,12 +12,12 @@ const FAKE = join(import.meta.dirname, "fake-agent.ts");
 
 // A trynket with one slot. start() is like starting the app again: a new slot
 // that only knows what the last one saved.
-function setup(t: TestContext, { command = process.execPath, env = {} } = {}) {
+function setup(t: TestContext, { command = process.execPath, env = {}, agentId = "fake" } = {}) {
   const FAKE_STORE = join(mkdtempSync(join(tmpdir(), "trynket-test-")), "chats.json");
   const app = { watching: true, notes: [] as string[], saved: null as SavedChat | null, start };
   function start(): Slot {
     const slot = new Slot({
-      spec: { id: "fake", name: "Fake", command, args: [FAKE], env: { FAKE_STORE, ...env } },
+      spec: { id: agentId, name: "Fake", command, args: [FAKE], env: { FAKE_STORE, ...env } },
       appRoot: "/",
       saved: app.saved,
       defaultCwd: () => "/",
@@ -65,6 +65,8 @@ test("an unused chat is not saved", async (t) => {
   assert.equal(slot.saved, null);
   await say(slot, "hi");
   assert.equal(app.saved?.sessionId, slot.sessionId);
+  assert.equal(app.saved?.agentId, "fake");
+  assert.equal(slot.view().agentName, "Fake");
 });
 
 test("a saved chat that is gone becomes a new one", async (t) => {
@@ -180,8 +182,11 @@ test("stopping a reply", async (t) => {
 
 test("a new chat while a message waits for the agent", async (t) => {
   const slot = setup(t).start();
+  const first = slot.view().chatKey;
   slot.send("old");
+  assert.equal(slot.view().chatKey, first);
   slot.switchTo(null, "/");
+  assert.notEqual(slot.view().chatKey, first);
   await say(slot, "new");
   assert.deepEqual(texts(slot), ["user: new", "reply: You said new"]);
 });
@@ -248,7 +253,7 @@ test("past chats leave out the one held now", async (t) => {
   const first = slot.sessionId;
   slot.switchTo(null, "/");
   await say(slot, "two");
-  assert.deepEqual((await slot.pastChats()).map((s) => s.sessionId), [first]);
+  assert.deepEqual((await slot.pastChats()).map((s) => [s.agentId, s.sessionId]), [["fake", first]]);
 });
 
 test("thinking, steps and their output stay in the chat", async (t) => {
@@ -361,6 +366,15 @@ test("images go to the agent with the message", async (t) => {
   assert.deepEqual(allOf(slot, "user")[0].images, [IMAGE]);
 });
 
+test("Codex receives slash commands before the images without changing Claude's prompt order", async (t) => {
+  const codex = setup(t, { agentId: "codex" }).start();
+  const claude = setup(t, { agentId: "claude" }).start();
+  for (const slot of [codex, claude]) slot.send("/status", [IMAGE, IMAGE]);
+  await Promise.all([quiet(codex), quiet(claude)]);
+  assert.equal(texts(codex).at(-1), "reply: Status with 2 image(s)");
+  assert.equal(texts(claude).at(-1), "reply: 2 image(s). You said /status");
+});
+
 test("an agent that cannot read images says so", async (t) => {
   const slot = setup(t, { env: { NO_IMAGES: "1" } }).start();
   slot.send("look", [IMAGE]);
@@ -455,6 +469,21 @@ test("notes in an old chat are not shown as if you had said them", async (t) => 
   said("[Request interrupted by user]", "2");
   said("go on", "3");
   assert.deepEqual(texts(slot), ["user: what is <ide_opened_file>?", "error: Stopped.", "user: go on"]);
+});
+
+test("two agents with the same display name keep separate commands and queues", async (t) => {
+  const claude = setup(t, { agentId: "claude" }).start();
+  const codex = setup(t, { agentId: "codex" }).start();
+  await Promise.all([say(claude, "fill"), say(codex, "fill")]);
+  assert.equal(claude.saved?.agentId, "claude");
+  assert.equal(codex.saved?.agentId, "codex");
+  codex.onUpdate({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review" }] });
+  assert.deepEqual(claude.view().commands.map(c => c.name), ["compact"]);
+  codex.release();
+  claude.release();
+  await Promise.all([quiet(claude), say(codex, "/review")]);
+  assert.deepEqual(allOf(claude, "user").map(item => item.text), ["fill", "/compact"]);
+  assert.deepEqual(allOf(codex, "user").map(item => item.text), ["fill", "/review"]);
 });
 
 test("a full chat is made shorter before the next message", async (t) => {

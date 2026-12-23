@@ -5,9 +5,9 @@
 import { BrowserWindow, nativeTheme, Notification, screen, shell, systemPreferences } from "electron";
 import { release } from "node:os";
 import { join } from "node:path";
-import type { ListedChat, Place, Project, Sizes, Strip, Theme, ToPage } from "../types.ts";
+import type { ListedChat, Menu, Place, Project, Sizes, Strip, Theme, ToPage } from "../types.ts";
 import { roundGlass } from "./glass.ts";
-import { appRoot, projectName, saveState, slots, state } from "./state.ts";
+import { appRoot, lastAgent, projectName, saveState, slots, state } from "./state.ts";
 
 // The drawing in the bottom-right corner is 30 x 300 (scene.css); its window has
 // a little more room, for the soft shadow.
@@ -16,7 +16,7 @@ const SCENE_HEIGHT = 310;
 // The window in front has the entrance, and room for the list of chats next to it.
 const ENTRANCE_WIDTH = 40;
 const OVERLAP = 10; // how far the entrance reaches over the edge of the glass, where it has no text
-const LIST_WIDTH = 290;
+const LIST_WIDTH = 390;
 const LIST_HEIGHT = 540;
 // The dialogue window is always PANEL_MAX of the screen wide, invisible and
 // click-through. The chat column inside it is what you resize.
@@ -374,7 +374,7 @@ export function forgetSlot(i: number): void {
 export function listed(): ListedChat[] {
   return [...slots].map(([i, slot]) => {
     const { cwd, server } = slot.status();
-    const where = [projectName(cwd), server?.name].filter(Boolean).join(" · ");
+    const where = [projectName(cwd), server?.name, slot.spec.name].filter(Boolean).join(" · ");
     return { slot: i, title: slot.title, where, state: slot.state, open: watching(i) };
   });
 }
@@ -418,9 +418,9 @@ export function enter(): void {
 
 // above: the height of the chat's input box, in px of the dialogue's page from
 // its bottom. The windows share that edge.
-export function showList(page: "chats" | "new", above: number | null = null): void {
+export function showList(page: Menu | "new", above: number | null = null): void {
   entrance?.focus(); // the list closes when you click somewhere else
-  entrance?.webContents.send("scene:list", { page, above: above === null ? null : above * scale("text") });
+  entrance?.webContents.send("scene:list", { page, lastAgent: lastAgent().id, above: above === null ? null : above * scale("text") });
 }
 
 export function notify(title: string, body: string, onClick?: () => void): void {

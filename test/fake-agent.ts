@@ -125,6 +125,11 @@ const handlers: Record<string, (id: number, params: Params) => void> = {
     waiting = id;
     chats[sessionId] = [...(chats[sessionId] ?? []), all];
     writeFileSync(store, JSON.stringify(chats));
+    // Like Codex, only recognize /status at the very start of a prompt.
+    if (prompt[0]?.text === "/status") {
+      says(sessionId, "agent", `Status with ${images} image(s)`);
+      return finish("end_turn");
+    }
     if (text === "die") process.exit(3);
     if (text === "wait") return;
     if (text === "refuse") return finish("refusal");

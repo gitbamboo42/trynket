@@ -19,7 +19,9 @@ npm install
 npm start
 ```
 
-trynket uses your existing Claude Code login.
+Open **Chats → New**, choose Claude Code or Codex at the bottom, then click a folder to start. trynket remembers the agent you last started a chat with. Each open chat keeps its own agent.
+
+trynket uses your existing Claude Code or Codex login. To sign in to Codex for the first time, run `npx codex-acp login` from the trynket folder.
 
 ## Themes
 
@@ -29,7 +31,7 @@ trynket comes with eight themes.
 
 ## Documentation
 
-- [Use another agent or a local model](docs/agents.md)
+- [Choose or add an agent](docs/agents.md)
 - [Work on a server](docs/servers.md)
 - [Hear from Claude Code sessions in VS Code or a terminal](docs/notifications.md)
 

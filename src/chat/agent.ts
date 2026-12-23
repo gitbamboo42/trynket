@@ -28,6 +28,13 @@ export const INSTRUCTIONS =
   + "another picture for the user, show it in your reply as ![what it shows](path/to/file.png). It can be a png, svg, jpg, gif "
   + "or webp file on this computer; write a path with spaces as ![what it shows](<path/to/my file.png>). A click on it opens the file.";
 
+// The server extension bundles the Claude script. Other adapters run from the server's PATH.
+export function remoteSpec(spec: AgentSpec): AgentSpec {
+  if (!spec.remoteCommand) return spec;
+  const { id, name, remoteCommand, args, env } = spec;
+  return { id, name, command: remoteCommand, args, env };
+}
+
 export class AgentSession extends EventEmitter<AgentEvents> {
   sessionId: string | null = null;
   cwd: string | null = null;
@@ -59,12 +66,13 @@ export class AgentSession extends EventEmitter<AgentEvents> {
   async connect(): Promise<void> {
     this.machine = (await this.findMachine?.()) ?? null;
     if (this.stopped) throw new Error("The agent was stopped.");
-    const proc = this.machine?.start(this.agent) ?? this.spawnAgent();
+    const spec = this.machine ? remoteSpec(this.agent) : this.agent;
+    const proc = this.machine ? this.machine.start(spec) : this.spawnAgent();
     this.proc = proc;
     // The program could not be started at all, for example because it is not installed.
     const notStarted = new Promise<never>((_resolve, reject) => {
       proc.on("error", (err: NodeJS.ErrnoException) => {
-        reject(err.code === "ENOENT" ? new Error(`"${this.agent.command}" was not found. Is it installed?`) : err);
+        reject(err.code === "ENOENT" ? new Error(`"${spec.command}" was not found. Is it installed?`) : err);
       });
     });
     proc.stderr.on("data", (chunk) => {
@@ -163,7 +171,7 @@ export class AgentSession extends EventEmitter<AgentEvents> {
   async listSessions(): Promise<PastChat[]> {
     const res = await this.connection.agent.request(methods.agent.session.list, {});
     return (res.sessions ?? [])
-      .map((s) => ({ sessionId: s.sessionId, cwd: s.cwd, title: s.title || "Untitled chat", updatedAt: s.updatedAt ?? "" }))
+      .map((s) => ({ agentId: this.agent.id, sessionId: s.sessionId, cwd: s.cwd, title: s.title || "Untitled chat", updatedAt: s.updatedAt ?? "" }))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
@@ -190,7 +198,9 @@ export class AgentSession extends EventEmitter<AgentEvents> {
     if (this.busy || !this.sessionId) return;
     this.busy = true;
     const prompt: acp.ContentBlock[] = images.map(({ mimeType, data }) => ({ type: "image", mimeType, data }));
-    if (text) prompt.push({ type: "text", text });
+    // Codex checks only the first block for a slash command.
+    if (this.agent.id === "codex" && text.startsWith("/")) prompt.unshift({ type: "text", text });
+    else if (text) prompt.push({ type: "text", text });
     for (const note of notes) prompt.push({ type: "text", text: note });
     this.connection.agent
       .request(methods.agent.session.prompt, { sessionId: this.sessionId, prompt })

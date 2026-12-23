@@ -8,9 +8,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-// Its command that makes a chat shorter.
-export const COMPACT = "/compact";
-
 // ---------------------------------------------------------------- notes in an old chat
 
 // Claude Code keeps some notes in a chat as if the user had said them: what was

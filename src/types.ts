@@ -9,6 +9,7 @@ export interface AgentSpec {
   id: string;
   name: string;
   script?: string;
+  remoteCommand?: string; // run this installed ACP program instead of a local script on a server
   command?: string;
   args?: string[];
   env?: Record<string, string>;
@@ -71,6 +72,7 @@ export interface Command {
 
 // A chat to find again after a restart.
 export interface SavedChat {
+  agentId?: string; // absent in chats saved before agent selection
   sessionId: string;
   cwd: string;
   server?: Server; // where it is; none for this computer
@@ -183,15 +185,10 @@ export interface Waiting {
   editor: EditorFile | null;
 }
 
-// What is typed in the input box, but not sent.
-export interface Draft {
-  text: string;
-  images: Image[];
-  files: Dropped[];
-}
-
 // Everything the panel needs to draw a chat.
 export interface View extends Status {
+  chatKey: number; // changes when a different chat takes over the same slot
+  agentName: string;
   items: Item[];
   commands: Command[];
   waiting: Waiting[];
@@ -299,7 +296,6 @@ export interface PanelInit {
   slots: { slot: number; view: View }[];
   commands: Record<string, string>; // trynket's own: name -> description
   editor: EditorLabel | null;
-  draft: Draft;
   height: number; // how tall the chat can get: 1 is the whole screen
   width: number;
   normal: number;
@@ -335,7 +331,11 @@ export interface Sizes {
   icon: number;
 }
 
+export type Menu = "chats" | "settings";
+
 export interface SceneInit {
+  agents: Pick<AgentSpec, "id" | "name">[];
+  lastAgent: string;
   theme: Theme;
   themes: Theme[];
   chats: ListedChat[];
@@ -364,13 +364,12 @@ export interface ToMain {
   "panel:collapse": void;
   "panel:folded": void; // the motion is over, so the window can go
   "panel:send": { slot: number; text: string; images: Image[]; files: Dropped[]; withFile: boolean }; // withFile: and the file open in the editor
-  "panel:draft": Draft;
   "panel:focus": void; // something was dropped here, so the user goes on here
   "panel:cancel": number;
   "panel:take-back": { slot: number; id: number }; // a message that still waits
   "panel:setting": { slot: number; id: string; value: string };
   "panel:release": number; // make the chat shorter
-  "panel:menu": number; // show the list, this many px above the bottom of the page
+  "panel:menu": { menu: Menu; above: number }; // show the list, this many px above the bottom of the page
   "panel:permission": { slot: number; id: number; optionId: string };
   "panel:reply": { slot: number; id: number; answers: Answers | null };
   "panel:load": { slot: number } & SavedChat;
@@ -385,11 +384,11 @@ export interface ToMain {
   "theme:set": { slot: number; id: number; key: string };
   "scene:interactive": boolean;
   "scene:click": void; // on the entrance
-  "scene:list-open": boolean;
+  "scene:list-open": Menu | null;
   "scene:back": void; // the list closed: the keyboard goes back to the chat
   "scene:quit": void;
   "scene:open": number; // a chat in the list
-  "scene:new": Project;
+  "scene:new": Project & { agentId: string };
   "scene:remove": number; // take a chat off the list
   "scene:reopen": PastChat;
   "scene:theme": string; // keep this one
@@ -409,12 +408,12 @@ export interface ToPage {
   "panel:mouse": { x: number; y: number }; // where it is on the page (see followMouse in windows.ts)
   "panel:theme": Theme;
   "panel:strip": Strip;
-  "panel:menu": boolean; // the list is open
+  "panel:menu": Menu | null; // the list is open
   "panel:editor": EditorLabel | null;
   "scene:theme": Theme;
   "scene:chats": ListedChat[];
   "scene:projects": Project[];
-  "scene:list": { page: "chats" | "new"; above: number | null }; // show the list, above: this many px from the bottom of the screen, or null for next to the entrance
+  "scene:list": { page: Menu | "new"; lastAgent: string; above: number | null }; // show the list, above: this many px from the bottom of the screen, or null for next to the entrance
   "scene:size": Sizes;
 }
 

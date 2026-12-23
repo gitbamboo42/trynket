@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Slot } from "../chat/slots.ts";
-import type { AgentSpec, Draft, SavedChat, Theme } from "../types.ts";
+import type { AgentSpec, PastChat, SavedChat, Theme } from "../types.ts";
 
 export const appRoot = app.getAppPath();
 export const agents: AgentSpec[] = JSON.parse(readFileSync(join(appRoot, "agents.json"), "utf8"));
@@ -15,12 +15,14 @@ export const themes: Theme[] = JSON.parse(readFileSync(join(import.meta.dirname,
 
 // What is remembered after a restart.
 interface SavedState {
+  lastAgent?: string; // the most recent agent used to create a chat
   theme?: string;
   size?: number; // of the text, one of SIZES
   iconSize?: number; // the same for the drawing
   cwd?: string;
   panelWidth?: number;
   panelHeight?: number;
+  history?: PastChat[];
   chats?: (SavedChat | null)[]; // older versions saved an empty slot as null
   serverKey?: string; // proves to the VS Code extension that this is trynket (see remote.ts)
   restart?: Restart; // only while trynket restarts itself
@@ -28,10 +30,12 @@ interface SavedState {
 
 // How it looked before, to come back the same way.
 export interface Restart {
+  agentId?: string;
+  serverId?: string;
+  cwd?: string; // an unused chat has no saved session to recover its folder from
   sessionId: string | null; // the chat shown last; null for one nobody has used
   open: boolean;
   focused: boolean; // was the user typing there, or in another app?
-  draft: Draft;
 }
 
 export const state = loadState();
@@ -40,12 +44,6 @@ delete state.restart;
 
 // Every chat in the list has a slot, with a number that is never used again.
 export const slots = new Map<number, Slot>();
-
-export let draft: Draft = { text: "", images: [], files: [], ...before?.draft }; // typed, but not sent yet
-
-export function setDraft(typed: Draft): void {
-  draft = typed;
-}
 
 function statePath(): string {
   return join(app.getPath("userData"), "state.json");
@@ -60,7 +58,10 @@ function loadState(): SavedState {
 }
 
 export function saveState(): void {
-  state.chats = [...slots.values()].map((slot) => slot.saved).filter((chat) => chat !== null);
+  // Keep sessions for temporarily removed adapters without running them under a different one.
+  const unavailable = state.chats?.filter((chat) => chat?.agentId && !agents.some((a) => a.id === chat.agentId)) ?? [];
+  const current = [...slots.values()].map((slot) => slot.saved);
+  state.chats = [...current, ...unavailable].filter((chat) => chat !== null);
   writeFileSync(statePath(), JSON.stringify(state, null, 2));
 }
 
@@ -70,6 +71,10 @@ export function serverKey(): string {
     saveState();
   }
   return state.serverKey;
+}
+
+export function lastAgent() {
+  return agents.find((agent) => agent.id === state.lastAgent) ?? agents[0];
 }
 
 export function defaultCwd(): string {

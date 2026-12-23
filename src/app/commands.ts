@@ -12,8 +12,7 @@ import { appRoot, currentTheme, defaultCwd, saveState, serverKey, state, themes 
 import { installVsCodeSupport } from "./vscode.ts";
 import { currentSizes, setSize, setTheme, SIZES } from "./windows.ts";
 
-// Only these names belong to trynket. Every other / command goes to the agent
-// as it is, so Claude Code's own commands keep working.
+// Only these names belong to trynket. Everything else goes to the current chat's agent.
 export const COMMANDS: Record<string, string> = {
   theme: "Change the look",
   size: "Make the text larger or smaller",
@@ -46,7 +45,7 @@ export async function runCommand(slot: Slot, name: string, arg: string): Promise
     case "size": {
       const size = Number(arg.replace("%", ""));
       const keys = process.platform === "darwin" ? "Cmd" : "Ctrl";
-      if (!arg) return note(`Text size: ${currentSizes().text}%. Change it with ${keys} + and ${keys} -, or type one: ${SIZES.map((s) => `/size ${s}`).join(", ")}. For the icon's size, click the gear, then Size.`);
+      if (!arg) return note(`Text size: ${currentSizes().text}%. Change it with ${keys} + and ${keys} -, or type one: ${SIZES.map((s) => `/size ${s}`).join(", ")}. For the icon's size, click the gear.`);
       if (!SIZES.includes(size)) return error(`The size can be ${SIZES.join(", ")}.`);
       setSize("text", size);
       return note(`Text size: ${size}%`);
@@ -54,11 +53,13 @@ export async function runCommand(slot: Slot, name: string, arg: string): Promise
     case "new": {
       if (slot.server) {
         if (arg) return error("Open that folder in VS Code, then start a new chat there from the list.");
+        state.lastAgent = slot.spec.id;
         return slot.switchTo(null, slot.status().cwd);
       }
       const cwd = arg ? expandHome(arg) : defaultCwd();
       if (!isFolder(cwd)) return error(`No folder at ${cwd}`);
       state.cwd = cwd;
+      state.lastAgent = slot.spec.id;
       return slot.switchTo(null, cwd);
     }
     case "folder": {

@@ -2,14 +2,14 @@
 // asking, the file that goes along, a stop button, how full the chat is, and the gear.
 // The lists come from the agent; an agent that sends none gets no buttons.
 
-import { ChevronDownIcon, FileTextIcon, SettingsIcon, SquareIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, FileTextIcon, MessageSquareTextIcon, SettingsIcon, SquareIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Choice, EditorLabel, Setting, View } from "../../types.ts";
+import type { Choice, EditorLabel, Menu, Setting, View } from "../../types.ts";
 import { FileName } from "./Changes.tsx";
 import { api, useStore } from "./store.ts";
 
@@ -32,6 +32,7 @@ export function ChatLine({ slot, chat, attached, onTakeOff }: ChatLineProps) {
   return (
     // In a narrow box, the file and the ring move to a second line.
     <div className="flex min-h-8 flex-wrap items-center pr-3.5 pb-1.5 pl-1.5">
+      <span className="agent-name" title={chat.agentName}>{chat.agentName}</span>
       {model && (
         <Picker label={[nameOf(model), effort && effort.value !== "default" && nameOf(effort)].filter(Boolean).join(" · ")}>
           <DropdownMenuGroup>
@@ -93,7 +94,8 @@ export function ChatLine({ slot, chat, attached, onTakeOff }: ChatLineProps) {
         <div className="ml-auto flex flex-none items-center">
           {chat.busy && <Stop slot={slot} />}
           {chat.full !== null && <Fullness slot={slot} full={chat.full} canRelease={chat.commands.some((c) => c.name === "compact")} />}
-          <Gear />
+          <MenuButton name="chats" />
+          <MenuButton name="settings" />
         </div>
       </div>
     </div>
@@ -163,21 +165,22 @@ function Stop({ slot }: { slot: number }) {
   );
 }
 
-// Opens the list of chats, with New, Theme and so on. It is in the window in front
-// (scene/list.ts), above the input box like the other lists.
-function Gear() {
+// Both menus live in the entrance window, above the input box.
+function MenuButton({ name }: { name: Menu }) {
   const { menu } = useStore();
+  const label = name === "chats" ? "Chats" : "Settings";
+  const Icon = name === "chats" ? MessageSquareTextIcon : SettingsIcon;
   return (
     <Button
       variant="ghost"
       size="icon-xs"
-      className={`-mr-1.5 ml-0.5 text-muted-foreground ${menu ? "bg-muted text-foreground" : ""}`}
-      aria-label="Chats and settings"
-      aria-expanded={menu}
-      title="Chats and settings"
-      onClick={() => api.send("panel:menu", window.innerHeight - (aboveInput()?.getBoundingClientRect().top ?? 0))}
+      className="chat-menu"
+      aria-label={label}
+      aria-expanded={menu === name}
+      title={label}
+      onClick={() => api.send("panel:menu", { menu: name, above: window.innerHeight - (aboveInput()?.getBoundingClientRect().top ?? 0) })}
     >
-      <SettingsIcon className="size-3.5" />
+      <Icon />
     </Button>
   );
 }

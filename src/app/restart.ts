@@ -9,7 +9,8 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Slot } from "../chat/slots.ts";
-import { appRoot, draft, saveState, slots, state } from "./state.ts";
+import { remember } from "./comeback.ts";
+import { appRoot, saveState, slots, state } from "./state.ts";
 import { active, panel, panelVisible } from "./windows.ts";
 
 let restartFor: Slot | null = null; // the chat that asked for a restart
@@ -43,7 +44,7 @@ async function restart(): Promise<void> {
     return;
   }
   const last = active === null ? undefined : slots.get(active);
-  state.restart = { sessionId: last?.saved?.sessionId ?? null, open: panelVisible(), focused: panel?.isFocused() ?? false, draft };
+  state.restart = { ...remember(last), open: panelVisible(), focused: panel?.isFocused() ?? false };
   saveState();
   app.relaunch();
   app.quit();
