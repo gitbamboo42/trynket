@@ -8,6 +8,7 @@ import { app } from "electron";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { NODE } from "../chat/agent.ts";
 import type { Slot } from "../chat/slots.ts";
 import { remember } from "./comeback.ts";
 import { appRoot, saveState, slots, state } from "./state.ts";
@@ -74,7 +75,7 @@ async function runSteps(): Promise<string | null> {
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: "1", NO_COLOR: "1" };
   for (const [script, ...args] of STEPS) {
     try {
-      await run(process.execPath, [join(appRoot, "node_modules", script), ...args], { cwd: appRoot, env, timeout: 120_000 });
+      await run(NODE, [join(appRoot, "node_modules", script), ...args], { cwd: appRoot, env, timeout: 120_000 });
     } catch (err) {
       const { stdout, stderr, message } = err as { stdout?: string; stderr?: string; message: string };
       const said = [stdout, stderr].join("\n").replace(/^ +at .*\n?/gm, "").trim(); // without the tool's own code

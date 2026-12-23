@@ -7,14 +7,26 @@
 
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk";
 import { structuredPatch } from "diff";
 import type { AgentEvents, AgentProcess, AgentSpec, Change, Choice, Image, Machine, PastChat, Question, Setting, ToolServer } from "../types.ts";
 
 const RUN_NODE = join(import.meta.dirname, "run-node.ts");
+
+// Runs Node scripts. On a Mac, Electron's helper app: it has no Dock icon, so
+// programs the agents start (like codex) do not bounce in the Dock.
+export const NODE = helperApp() ?? process.execPath;
+
+function helperApp(): string | null {
+  if (process.platform !== "darwin") return null;
+  const name = `${basename(process.execPath)} Helper`;
+  const helper = join(dirname(process.execPath), "..", "Frameworks", `${name}.app`, "Contents", "MacOS", name);
+  return existsSync(helper) ? helper : null;
+}
 const { methods } = acp;
 const NOT_FOUND = -32002; // ACP's error code for a chat that does not exist
 const DETAIL_SIZE = 20_000; // how much of a step's output to keep, in characters
@@ -184,7 +196,7 @@ export class AgentSession extends EventEmitter<AgentEvents> {
     if (script) {
       // A Node script shipped in node_modules. Run it with Electron's own Node,
       // so the user does not need Node installed.
-      return spawn(process.execPath, [RUN_NODE, join(this.appRoot, script), ...args], {
+      return spawn(NODE, [RUN_NODE, join(this.appRoot, script), ...args], {
         cwd,
         env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
       });
