@@ -16,10 +16,16 @@ Switching chats or restarting trynket clears unsent text and attachments. Messag
 
 The [Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp) and a compatible Codex CLI are installed with trynket. If you already use the Codex CLI, your existing login works. Otherwise, sign in from the trynket folder with `npx codex-acp login`.
 
+## Antigravity
+
+Google's [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) is not installed with trynket. Install it with Google's installer, or install the Antigravity extension in VS Code, which downloads it too. Trynket finds `agy` on your PATH, in `~/.local/bin` (the installer's folder) or in `~/.gemini/bin` (the extension's folder). If you are not signed in yet, run `agy` once and sign in. Until it is installed, Antigravity is greyed out. Restart trynket after installing it.
+
 ## Other agents
 
-To add another agent, including a local model with an ACP adapter, add an entry to `agents.json`. For example, this entry runs Gemini CLI.
+To add another agent, including a local model with an ACP adapter, add an entry to `agents.json`. For example:
 
 ```json
-{ "id": "gemini", "name": "Gemini", "command": "gemini", "args": ["--acp"] }
+{ "id": "my-agent", "name": "My agent", "command": "my-agent", "args": ["--acp"], "path": ["~/my-agent/bin"] }
 ```
+
+`path` is optional: more folders to look for `command` in, after your PATH. `~` is your home folder.

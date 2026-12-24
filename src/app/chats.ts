@@ -8,7 +8,7 @@ import type { AgentSpec, PastChat, Project, SavedChat } from "../types.ts";
 import { restartWhenQuiet } from "./restart.ts";
 import { toolServer } from "./listen.ts";
 import { waitForServer } from "./remote.ts";
-import { agents, appRoot, defaultCwd, lastAgent, saveState, slots, state } from "./state.ts";
+import { agents, appRoot, defaultCwd, lastAgent, missing, saveState, slots, state } from "./state.ts";
 import { closePanel, forgetSlot, notify, openSlot, panel, showChats, toPanel, watching } from "./windows.ts";
 
 export const HISTORY_SIZE = 12; // how many past chats to show
@@ -86,7 +86,7 @@ function showSlot(i: number): void {
 export async function pastChats(): Promise<PastChat[]> {
   const sources = new Map<string, () => Promise<PastChat[]>>();
   const source = (spec: AgentSpec, serverId?: string) => JSON.stringify([spec.id, serverId]);
-  for (const spec of agents) sources.set(source(spec), () => askNewAgent(spec));
+  for (const spec of agents) if (!missing.has(spec.id)) sources.set(source(spec), () => askNewAgent(spec));
   for (const slot of slots.values()) {
     if (slot.agent) sources.set(source(slot.spec, slot.server?.id), () => slot.pastChats());
   }

@@ -9,10 +9,11 @@ import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk";
 import { structuredPatch } from "diff";
+import { codexProgram } from "./codex.ts";
 import type { AgentEvents, AgentProcess, AgentSpec, Change, Choice, Image, Machine, PastChat, Question, Setting, ToolServer } from "../types.ts";
 
 const RUN_NODE = join(import.meta.dirname, "run-node.ts");
@@ -29,7 +30,7 @@ function helperApp(): string | null {
 }
 const { methods } = acp;
 const NOT_FOUND = -32002; // ACP's error code for a chat that does not exist
-const DETAIL_SIZE = 20_000; // how much of a step's output to keep, in characters
+export const DETAIL_SIZE = 20_000; // how much of a step's output to keep, in characters
 const CHANGE_LINES = 1000; // how many lines of one change to keep
 const DIFF_TIME = 500; // how long comparing two texts may take, in ms
 
@@ -45,6 +46,22 @@ export function remoteSpec(spec: AgentSpec): AgentSpec {
   if (!spec.remoteCommand) return spec;
   const { id, name, remoteCommand, args, env } = spec;
   return { id, name, command: remoteCommand, args, env };
+}
+
+// Also looks for an entry's command in its own folders, after the usual ones.
+export function withPath(env: NodeJS.ProcessEnv, dirs: string[] = []): NodeJS.ProcessEnv {
+  if (!dirs.length) return env;
+  const more = dirs.map((dir) => dir.replace(/^~(?=\/|$)/, homedir()));
+  return { ...env, PATH: [env.PATH, ...more].filter(Boolean).join(delimiter) };
+}
+
+// Whether an entry's program is on this computer. Scripts come with trynket.
+export function installed({ script, command, path }: AgentSpec, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (script) return true;
+  if (!command) return false;
+  if (isAbsolute(command)) return existsSync(command);
+  const dirs = (withPath(env, path).PATH ?? "").split(delimiter);
+  return dirs.some((dir) => dir && existsSync(join(dir, command)));
 }
 
 export class AgentSession extends EventEmitter<AgentEvents> {
@@ -190,6 +207,7 @@ export class AgentSession extends EventEmitter<AgentEvents> {
   private spawnAgent(): AgentProcess {
     const { script, command, args = [] } = this.agent;
     const env = { ...process.env, ...this.agent.env };
+    if (this.agent.id === "codex" && !env.CODEX_PATH) env.CODEX_PATH = codexProgram(this.appRoot);
     // Each chat says its own folder, so the program itself can start anywhere.
     const cwd = homedir();
 
@@ -202,7 +220,7 @@ export class AgentSession extends EventEmitter<AgentEvents> {
       });
     }
     if (!command) throw new Error(`agents.json gives no script or command for "${this.agent.name}".`);
-    return spawn(command, args, { cwd, env });
+    return spawn(command, args, { cwd, env: withPath(env, this.agent.path) });
   }
 
   // notes: what the agent should know that the user did not type.
@@ -293,6 +311,23 @@ export function textOf(content: acp.ToolCallContent[] | null | undefined): strin
     .flatMap((c) => (c.type === "content" && c.content.type === "text" ? [c.content.text] : []))
     .join("\n\n")
     .slice(0, DETAIL_SIZE);
+}
+
+// A piece of what a command printed, when the agent sends it in _meta, the way
+// Zed reads it (Codex does). Each piece goes after the ones before.
+export function printedOf(meta: Record<string, unknown> | null | undefined): string | null {
+  const piece = meta?.terminal_output_delta as { data?: unknown } | undefined;
+  return typeof piece?.data === "string" ? piece.data : null;
+}
+
+// Output shown as it was printed: in a code block, unless the agent already put
+// it in one (Claude Code does).
+export function asPrinted(text: string): string {
+  if (!text.trim() || /^\s*```/.test(text)) return text;
+  const shown = text.replace(/\r\n/g, "\n").slice(0, DETAIL_SIZE).replace(/\n$/, "");
+  let fence = "```";
+  while (shown.includes(fence)) fence += "`";
+  return `${fence}\n${shown}\n${fence}`;
 }
 
 // The file changes in an ACP content list. An edit comes as its old and new text,

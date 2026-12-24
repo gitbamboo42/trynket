@@ -4,6 +4,7 @@ import "./panel.css";
 import "./links.ts";
 import { createRoot } from "react-dom/client";
 import { Chat } from "./Chat.tsx";
+import { ownFile } from "../../chat/notes.ts";
 import { Composer, focusInput } from "./Composer.tsx";
 import { api, getStore, loadStore, useStore } from "./store.ts";
 import { startWindow } from "./window.ts";
@@ -18,7 +19,7 @@ function App() {
       {Object.entries(chats).map(([slot, each]) => (
         <Chat key={slot} slot={Number(slot)} chat={each} open={Number(slot) === active} />
       ))}
-      <Composer key={`${active}:${chat.chatKey}`} slot={active} chat={chat} ownCommands={commands} editor={editor?.server === chat.server?.id ? editor : null} />
+      <Composer key={`${active}:${chat.chatKey}`} slot={active} chat={chat} ownCommands={commands} editor={ownFile(editor, chat.cwd, chat.server)} />
     </>
   );
 }

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import { Editors } from "../src/app/editor.ts";
-import { editorNote, splitNote } from "../src/chat/notes.ts";
+import { editorNote, ownFile, splitNote } from "../src/chat/notes.ts";
 import { pack } from "../src/app/vscode.ts";
 import { answerTools } from "../src/app/tools.ts";
 
@@ -145,4 +145,19 @@ test("the agent can list and use trynket's tools", async () => {
   assert.ok((await ask("tools/call", { name: "other" })).error);
   assert.ok((await ask("resources/list")).error);
   assert.equal(await answerTools({ method: "notifications/initialized" }, tools, ""), null);
+});
+
+test("only a file in the chat's own folder, on its computer, goes along", () => {
+  const lab = { id: "ssh-remote+lab", name: "lab" };
+  const file = (path: string, server?: string) => ({ file: path, text: "", ...(server && { server }) });
+  assert.ok(ownFile(file("/p/a/b.R:2-3"), "/p/a", null));
+  assert.ok(ownFile(file("/p/a/b.R"), "/p/a/", null));
+  assert.ok(ownFile(file("/p/a/b.R"), "/", null));
+  assert.ok(ownFile(file("C:\\p\\a\\b.R"), "C:\\p\\a", null));
+  assert.ok(ownFile(file("/p/a/b.R", lab.id), "/p/a", lab));
+  assert.equal(ownFile(file("/p/other/b.R"), "/p/a", null), null);
+  assert.equal(ownFile(file("/p/ab/b.R"), "/p/a", null), null);
+  assert.equal(ownFile(file("/p/a/b.R", lab.id), "/p/a", null), null);
+  assert.equal(ownFile(file("/p/a/b.R"), "/p/a", lab), null);
+  assert.equal(ownFile(null, "/p/a", null), null);
 });

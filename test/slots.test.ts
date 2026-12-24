@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { Slot } from "../src/chat/slots.ts";
+import { writeSteps } from "./antigravity-db.ts";
 import type { Item, ItemOf, SavedChat } from "../src/types.ts";
 
 const FAKE = join(import.meta.dirname, "fake-agent.ts");
@@ -114,7 +115,7 @@ test("an old chat shows all at once, not message by message", async (t) => {
 });
 
 test("messages have a time; those of an old chat come from Claude Code's file", async (t) => {
-  const app = setup(t);
+  const app = setup(t, { agentId: "claude" });
   const first = app.start();
   const before = Date.now();
   await say(first, "one");
@@ -265,11 +266,46 @@ test("thinking, steps and their output stay in the chat", async (t) => {
   const [test, helper, long] = allOf(slot, "tool");
   assert.equal(test.status, "failed");
   assert.equal(test.command, "npm test");
-  assert.equal(test.detail, "1 failed");
+  assert.equal(test.detail, "```\n1 failed\n```"); // shown as printed
   // a helper agent's steps are inside its own step
-  assert.deepEqual(helper.steps.map((step) => [step.title, step.detail]), [["Read a.js", "let a;"]]);
+  assert.deepEqual(helper.steps.map((step) => [step.title, step.detail]), [["Read a.js", "```\nlet a;\n```"]]);
   assert.equal(helper.detail, "Found it.");
   assert.equal(long.status, "stopped"); // it never ended, but the turn did
+});
+
+test("steps from Codex and Antigravity show their command and what it printed", async (t) => {
+  const slot = setup(t).start();
+  await say(slot, "others");
+  const [codex, antigravity, ...more] = allOf(slot, "tool");
+  assert.deepEqual([codex.title, codex.command, codex.detail], ["ls", "ls", "```\na.js\nb.js\n```"]);
+  assert.deepEqual([antigravity.title, antigravity.command, antigravity.detail], ["Count lines", "wc -l a.js", "```\n3 a.js\n```"]);
+  assert.deepEqual(more, []); // its question is shown as a question, not as a step
+});
+
+test("an old Antigravity chat: your messages get their times by their place", async (t) => {
+  const app = setup(t, { agentId: "antigravity", env: { NO_USER_IDS: "1" } });
+  const first = app.start();
+  await say(first, "one");
+  await say(first, "two");
+  first.stop();
+
+  const home = mkdtempSync(join(tmpdir(), "trynket-test-"));
+  writeSteps(join(home, ".gemini", "antigravity-cli", "conversations", `${first.sessionId}.db`), [
+    { type: 14, start: Date.parse("2026-01-02T10:00:00.000Z") },
+    { type: 15, start: Date.parse("2026-01-02T10:00:01.000Z") },
+    { type: 14, start: Date.parse("2026-01-02T10:05:00.000Z") },
+  ]);
+  const before = process.env.HOME;
+  process.env.HOME = home;
+  t.after(() => (process.env.HOME = before));
+
+  const again = app.start();
+  again.look();
+  await ready(again);
+  assert.deepEqual(allOf(again, "user").map((item) => [item.text, item.at]), [
+    ["one", Date.parse("2026-01-02T10:00:00.000Z")],
+    ["two", Date.parse("2026-01-02T10:05:00.000Z")],
+  ]);
 });
 
 test("the to-do list stays until everything is done", async (t) => {

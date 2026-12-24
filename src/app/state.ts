@@ -6,11 +6,14 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { installed } from "../chat/agent.ts";
 import type { Slot } from "../chat/slots.ts";
 import type { AgentSpec, PastChat, SavedChat, Theme } from "../types.ts";
 
 export const appRoot = app.getAppPath();
 export const agents: AgentSpec[] = JSON.parse(readFileSync(join(appRoot, "agents.json"), "utf8"));
+// Agents whose program is not installed: shown, but cannot be picked.
+export const missing = new Set(agents.filter((agent) => !installed(agent)).map((agent) => agent.id));
 export const themes: Theme[] = JSON.parse(readFileSync(join(import.meta.dirname, "themes.json"), "utf8"));
 
 // What is remembered after a restart.
@@ -74,7 +77,8 @@ export function serverKey(): string {
 }
 
 export function lastAgent() {
-  return agents.find((agent) => agent.id === state.lastAgent) ?? agents[0];
+  const ready = agents.filter((agent) => !missing.has(agent.id));
+  return ready.find((agent) => agent.id === state.lastAgent) ?? ready[0] ?? agents[0];
 }
 
 export function defaultCwd(): string {

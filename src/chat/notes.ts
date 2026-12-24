@@ -2,9 +2,15 @@
 // editor, and the files dropped on the chat. The agent replays old messages with
 // the notes in them, so each can be taken out again.
 
-import type { Dropped, EditorFile, Image } from "../types.ts";
+import type { Dropped, EditorFile, Image, Server } from "../types.ts";
 
 // ---------------------------------------------------------------- the editor
+
+export function ownFile<T extends { file: string; server?: string }>(editor: T | null, cwd: string, server: Server | null): T | null {
+  const folder = cwd.replace(/[\\/]+$/, "");
+  const inside = [`${folder}/`, `${folder}\\`].some((start) => editor?.file.startsWith(start));
+  return editor && inside && editor.server === server?.id ? editor : null;
+}
 
 // The file open in the editor, and what is selected there.
 export function editorNote({ file, text }: EditorFile): string {

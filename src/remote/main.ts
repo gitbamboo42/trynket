@@ -13,7 +13,7 @@ import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as vscode from "vscode";
 import { findFile, findPicture } from "../files.ts";
-import { readTimes } from "../chat/claude.ts";
+import { readTimes } from "../chat/times.ts";
 import type { AgentSpec, FromServer, ToServer } from "../types.ts";
 
 const agents = new Map<string, ChildProcessWithoutNullStreams>();
@@ -55,7 +55,7 @@ async function act(message: ToServer): Promise<void> {
         return say({ id, answer: picture && { mimeType: picture.mimeType, data: await readFile(picture.path, "base64") } });
       }
       case "times":
-        return say({ id, answer: [...(await readTimes(message.sessionId))] });
+        return say({ id, answer: [...(await readTimes(message.agentId, message.sessionId))] });
     }
   } catch (err) {
     say({ id, failed: err instanceof Error ? err.message : String(err) });

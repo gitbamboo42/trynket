@@ -303,9 +303,12 @@ button {
 .tile.on,
 .agent.on {
   color: var(--link);
-  font-weight: 600;
   border-color: var(--line);
   background: color-mix(in srgb, var(--line) 22%, transparent);
+}
+
+.tile.on {
+  font-weight: 600;
 }
 
 .past {
@@ -384,7 +387,7 @@ button {
   color: var(--muted);
 }
 
-.project svg:last-child, .agent svg:last-child.drawn {
+.project svg:last-child {
   width: 14px;
 }
 
@@ -394,24 +397,40 @@ button {
   border-top: 1px solid var(--edge);
 }
 
+/* All agents in one row. */
 .choices {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 6px;
 }
 
+/* The agent's icon above its name. */
 .agent {
+  flex-direction: column;
   justify-content: center;
+  gap: 5px;
+  padding: 10px 4px 8px;
   border: 1px solid var(--edge);
   font-size: var(--size-normal);
 }
 
-.agent:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
+.agent svg {
+  width: 22px;
+  height: 22px;
 }
 
-.agent:hover, .quit:hover {
+.agent span {
+  max-width: 100%;
+}
+
+.agent:hover:enabled, .quit:hover {
   background: var(--hover);
+}
+
+.agent:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .tile svg {

@@ -4,6 +4,7 @@ A desktop AI agent companion.
 
 - Sits in the corner of your screen, over any app.
 - Lights up when the agent is done or needs you.
+- Supports Claude Code, Codex and Antigravity, with your existing login.
 - Supports VS Code.
 
 <img width="400" src="docs/images/trynket.png" alt="A chat with an agent in trynket, at the bottom right of the screen">
@@ -18,10 +19,6 @@ cd trynket
 npm install
 npm start
 ```
-
-Open **Chats → New**, choose Claude Code or Codex at the bottom, then click a folder to start. trynket remembers the agent you last started a chat with. Each open chat keeps its own agent.
-
-trynket uses your existing Claude Code or Codex login. To sign in to Codex for the first time, run `npx codex-acp login` from the trynket folder.
 
 ## Themes
 

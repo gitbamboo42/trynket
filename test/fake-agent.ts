@@ -5,7 +5,7 @@
 //
 // What you say decides what it does: "tool" uses a tool, "ask" asks for
 // permission, "edit" changes a file and asks first, "question" asks the user something, "work" thinks, plans and uses
-// a helper agent, "fill" fills its memory, "/compact" empties it, "wait" never finishes, "refuse" stops early, "die" crashes it.
+// a helper agent, "others" uses steps the way Codex and Antigravity send them, "fill" fills its memory, "/compact" empties it, "wait" never finishes, "refuse" stops early, "die" crashes it.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -76,6 +76,21 @@ function work(id: string) {
   step("w4", "Long job", "execute"); // never ends
 }
 
+// Steps as Codex and Antigravity send them.
+function others(id: string) {
+  // Codex: the command in a shell, and what it printed in pieces in _meta
+  update(id, {
+    sessionUpdate: "tool_call", toolCallId: "c1", title: "ls", kind: "execute", status: "in_progress",
+    rawInput: { command: "/bin/zsh -lc ls" }, content: [{ type: "terminal", terminalId: "c1" }],
+  });
+  update(id, { sessionUpdate: "tool_call_update", toolCallId: "c1", _meta: { terminal_output_delta: { data: "a.js\n", terminal_id: "c1" } } });
+  update(id, { sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", _meta: { terminal_output_delta: { data: "b.js\n", terminal_id: "c1" } } });
+  // Antigravity: its own names, plain output, and a step for each question it asks
+  update(id, { sessionUpdate: "tool_call", toolCallId: "g1", title: "wc -l a.js", kind: "execute", status: "in_progress", rawInput: { CommandLine: "wc -l a.js", toolSummary: "Count lines" } });
+  update(id, { sessionUpdate: "tool_call_update", toolCallId: "g1", status: "completed", content: printed("3 a.js\r\n") });
+  update(id, { sessionUpdate: "tool_call", toolCallId: "g2", name: "ask_question", title: "Run ask_question", kind: "other", status: "completed" });
+}
+
 let waiting: number | null = null; // the prompt that has not been answered yet
 let asking: string | null = null;
 let afterAnswer: (() => void) | null = null;
@@ -106,7 +121,7 @@ const handlers: Record<string, (id: number, params: Params) => void> = {
       if (!chats[sessionId]) return write({ id, error: { code: -32002, message: "Resource not found" } });
       for (const text of chats[sessionId]) {
         if (text === "/compact") shorter(sessionId, "completed");
-        says(sessionId, "user", text, `asked-${text}`);
+        says(sessionId, "user", text, process.env.NO_USER_IDS ? undefined : `asked-${text}`); // Antigravity's have none
         says(sessionId, "agent", "Let me look.");
         useTool(sessionId);
         says(sessionId, "agent", `You said ${text}`, `answered-${text}`);
@@ -156,6 +171,7 @@ const handlers: Record<string, (id: number, params: Params) => void> = {
       return;
     }
     if (text === "work") work(sessionId);
+    if (text === "others") others(sessionId);
     if (text === "fill") memory(sessionId, 200);
     if (text === "/compact") {
       shorter(sessionId, "in_progress");

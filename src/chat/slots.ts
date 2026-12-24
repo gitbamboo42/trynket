@@ -8,15 +8,19 @@
 import { EventEmitter } from "node:events";
 import { basename } from "node:path";
 import type { CompactionUpdate, SessionUpdate, ToolCall, ToolCallUpdate } from "@agentclientprotocol/sdk";
-import { AgentSession, changesOf, textOf, toSettings } from "./agent.ts";
-import { factsOf, noteIn, readTimes, type Times } from "./claude.ts";
-import { droppedNote, editorNote, splitDropped, splitNote } from "./notes.ts";
+import { AgentSession, asPrinted, changesOf, DETAIL_SIZE, printedOf, textOf, toSettings } from "./agent.ts";
+import { isQuestion } from "./antigravity.ts";
+import { factsOf, noteIn } from "./claude.ts";
+import { plainCommand } from "./codex.ts";
+import { readTimes, type Times } from "./times.ts";
+import { droppedNote, editorNote, ownFile, splitDropped, splitNote } from "./notes.ts";
 import type {
   AgentEvents, AgentSpec, Answers, Command, Dropped, EditorFile, Image, Item, ItemOf, Machine, NewItem, PastChat, PermissionAsked, Plan, QuestionAsked,
   SavedChat, Server, Setting, SlotEvents, SlotState, Status, Step, ToolServer, View, Waiting,
 } from "../types.ts";
 
 const COMPACT = "/compact";
+const PRINTED_KINDS = new Set(["execute", "read"]); // steps whose output is shown as printed
 
 interface SlotOptions {
   spec: AgentSpec;
@@ -59,8 +63,10 @@ export class Slot extends EventEmitter<SlotEvents> {
   private open: TextItem | null = null; // the message that streamed text is being added to
   private replayAt = 0; // where the next replayed item goes
   private times: Times = new Map(); // when the replayed messages were said
+  private yours = 0; // how many of your messages were replayed
   private queued: Omit<Waiting, "id"> | null = null; // waits for the agent to be ready
-  private readonly steps = new Map<string, { step: Step; item: Item }>(); // by tool call id; item is where it shows
+  // By tool call id. item is where it shows; printed is what a command printed so far.
+  private readonly steps = new Map<string, { step: Step; item: Item; printed?: string }>();
   private unseen = false; // finished while the user was looking elsewhere
   private failed = false; // hit an error the user has not seen yet
 
@@ -213,10 +219,10 @@ export class Slot extends EventEmitter<SlotEvents> {
 
   // Send a message, now or when the agent is done with the one before. With no
   // text, only go on with the messages that still wait (after an error).
-  // editor: the file to send along. A / command would take it for its own text,
-  // and an agent cannot read a file on another computer. files: dropped on the chat.
+  // editor: the file to send along. A / command would take it for its own text.
+  // files: dropped on the chat.
   send(text: string, images: Image[] = [], editor: EditorFile | null = null, files: Dropped[] = []): void {
-    if (text.startsWith("/") || editor?.server !== this.server?.id) editor = null;
+    editor = text.startsWith("/") ? null : ownFile(editor, this.cwd ?? this.defaultCwd(), this.server);
     files = files.filter((file) => file.server === this.server?.id);
     if (text || images.length || files.length) this.waiting = [...this.waiting, { id: this.nextId++, text, images, files, editor }];
     this.sendNext();
@@ -419,9 +425,10 @@ export class Slot extends EventEmitter<SlotEvents> {
     if (!chat) return false;
     this.open = null;
     this.replayAt = 0;
+    this.yours = 0;
     this.steps.clear();
     this.loading = true;
-    if (this.spec.id !== "codex") this.times = await (agent.machine?.times(chat.sessionId) ?? readTimes(chat.sessionId));
+    this.times = await (agent.machine?.times(this.spec.id, chat.sessionId) ?? readTimes(this.spec.id, chat.sessionId));
     if (this.agent !== agent) return false;
     const found = agent.canLoad && (await agent.loadSession(chat.sessionId, chat.cwd));
     if (this.agent !== agent) return false;
@@ -470,12 +477,12 @@ export class Slot extends EventEmitter<SlotEvents> {
           }
           const { text: typed, file } = splitNote(u.content.text);
           const { text, files } = splitDropped(typed);
-          const said = this.addText("user", text, u.messageId) as ItemOf<"user">;
+          const said = this.addText("user", text, this.yourId(u.messageId)) as ItemOf<"user">;
           if (file) this.update(said, { file });
           if (files.length) this.update(said, { files: files.map((each) => ({ ...each, ...(this.server && { server: this.server.id }) })) });
         }
         if (u.content.type === "image") {
-          const said = this.addText("user", "", u.messageId) as ItemOf<"user">;
+          const said = this.addText("user", "", this.yourId(u.messageId)) as ItemOf<"user">;
           this.update(said, { images: [...(said.images ?? []), { mimeType: u.content.mimeType, data: u.content.data }] });
         }
         break;
@@ -513,10 +520,16 @@ export class Slot extends EventEmitter<SlotEvents> {
     }
   }
 
+  // The id of a replayed message of yours. One that comes without an id is
+  // called by its place (Antigravity's do): "said-1" is the first.
+  private yourId(messageId: string | null | undefined): string {
+    return messageId ?? `said-${this.open?.kind === "user" ? this.yours : ++this.yours}`;
+  }
+
   // A new step, or news about one.
   private onTool(u: (ToolCall | ToolCallUpdate) & { sessionUpdate: string }): void {
     const about = factsOf(u._meta);
-    if (about.question) return; // shown as a question
+    if (about.question || isQuestion(u)) return; // shown as a question
 
     let entry = this.steps.get(u.toolCallId);
     if (!entry) {
@@ -534,8 +547,10 @@ export class Slot extends EventEmitter<SlotEvents> {
       this.steps.set(u.toolCallId, entry);
     }
     const { step, item } = entry;
-    const { command, description } = (u.rawInput ?? {}) as { command?: unknown; description?: unknown };
-    if (typeof command === "string") step.command = command;
+    const input = (u.rawInput ?? {}) as Record<string, unknown>;
+    const command = input.command ?? input.CommandLine; // Antigravity says CommandLine
+    const description = input.description ?? input.toolSummary; // and toolSummary
+    if (typeof command === "string") step.command = plainCommand(command, u.title);
     // A command's title is the command itself; what it is for reads better.
     if (step.command && typeof description === "string" && description) step.title = description;
     else if (u.title && u.title !== step.command) step.title = u.title;
@@ -543,8 +558,14 @@ export class Slot extends EventEmitter<SlotEvents> {
     if (u.kind) step.toolKind = u.kind;
     if (u.status) step.status = u.status;
     if (u.content) {
-      step.detail = textOf(u.content);
+      const text = textOf(u.content);
+      if (text || entry.printed === undefined) step.detail = PRINTED_KINDS.has(step.toolKind) ? asPrinted(text) : text;
       step.changes = changesOf(u.content, u.locations);
+    }
+    const piece = printedOf(u._meta);
+    if (piece !== null) {
+      entry.printed = ((entry.printed ?? "") + piece).slice(0, DETAIL_SIZE);
+      step.detail = asPrinted(entry.printed);
     }
     const place = u.locations?.[0];
     if (place && step.toolKind !== "search") step.file = place.line ? `${place.path}:${place.line}` : place.path;

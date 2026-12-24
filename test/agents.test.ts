@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { remoteSpec } from "../src/chat/agent.ts";
+import { installed, remoteSpec, withPath } from "../src/chat/agent.ts";
 import { pastSessions } from "../src/chat/history.ts";
 import type { AgentSpec, PastChat } from "../src/types.ts";
 
@@ -15,6 +17,24 @@ test("Codex uses the bundled adapter locally and the server's command remotely",
   assert.equal(remote.script, undefined);
   assert.match(codex.script!, /codex-acp\/dist\/index\.js$/);
   assert.equal(remoteSpec(claude), claude);
+});
+
+test("an entry's own folders are searched after the usual ones", () => {
+  const env = { PATH: "/usr/bin:/bin" };
+  assert.equal(withPath(env), env);
+  assert.equal(withPath(env, ["~/.local/bin", "/opt/agy"]).PATH, `/usr/bin:/bin:${homedir()}/.local/bin:/opt/agy`);
+  assert.equal(withPath({}, ["~"]).PATH, homedir());
+});
+
+test("an agent counts as installed when trynket can find its program", () => {
+  const dir = mkdtempSync(join(tmpdir(), "trynket-agents-"));
+  writeFileSync(join(dir, "agy"), "");
+  const env = { PATH: "/nowhere" };
+  assert.equal(installed(claude, env), true); // a script comes with trynket
+  assert.equal(installed({ id: "a", name: "A", command: "agy" }, env), false);
+  assert.equal(installed({ id: "a", name: "A", command: "agy", path: [dir] }, env), true);
+  assert.equal(installed({ id: "a", name: "A", command: join(dir, "agy") }, env), true);
+  assert.equal(installed({ id: "a", name: "A", command: join(dir, "nope") }, env), false);
 });
 
 const chat = (agentId: string, day: number): PastChat => ({

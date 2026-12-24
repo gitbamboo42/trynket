@@ -7,6 +7,7 @@ import { access, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import type { Times } from "./times.ts";
 
 // ---------------------------------------------------------------- notes in an old chat
 
@@ -32,12 +33,8 @@ export function factsOf(meta: Record<string, unknown> | null | undefined): { par
 
 // ---------------------------------------------------------------- times
 
-// When each message of an old chat was said. The agent sends an old chat again
-// without its times, but Claude Code keeps them in the chat's own file, also for
-// chats from VS Code or a terminal. An agent that keeps no such file gets no times.
-
-// The id the agent gives a message -> its time, in ms.
-export type Times = Map<string, number>;
+// When each message of an old chat was said. Claude Code keeps the times in the
+// chat's own file, also for chats from VS Code or a terminal.
 
 interface Line {
   type?: string;
@@ -46,7 +43,7 @@ interface Line {
   message?: { id?: string };
 }
 
-export async function readTimes(sessionId: string, folder = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")): Promise<Times> {
+export async function readClaudeTimes(sessionId: string, folder = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")): Promise<Times> {
   const times: Times = new Map();
   try {
     const file = await findChat(sessionId, join(folder, "projects"));

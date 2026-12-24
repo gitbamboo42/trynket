@@ -12,5 +12,17 @@
     "name": "Codex",
     "script": "node_modules/@agentclientprotocol/codex-acp/dist/index.js",
     "remoteCommand": "codex-acp"
+  },
+  {
+    "id": "antigravity",
+    "name": "Antigravity",
+    "command": "agy",
+    "args": [
+      "acp"
+    ],
+    "path": [
+      "~/.local/bin",
+      "~/.gemini/bin"
+    ]
   }
 ]

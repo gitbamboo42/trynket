@@ -11,6 +11,7 @@ export interface AgentSpec {
   script?: string;
   remoteCommand?: string; // run this installed ACP program instead of a local script on a server
   command?: string;
+  path?: string[]; // more folders to find command in; "~" is the home folder
   args?: string[];
   env?: Record<string, string>;
 }
@@ -252,7 +253,7 @@ export type ToServer = { id: string } & (
   | { do: "write"; text: string }
   | { do: "stop" }
   | { do: "find" | "picture"; file: string; cwd: string }
-  | { do: "times"; sessionId: string }
+  | { do: "times"; agentId: string; sessionId: string }
 );
 
 // And back.
@@ -277,7 +278,7 @@ export interface AgentProcess {
 // What a chat needs from the server it is on.
 export interface Machine {
   start(spec: AgentSpec): AgentProcess;
-  times(sessionId: string): Promise<Map<string, number>>;
+  times(agentId: string, sessionId: string): Promise<Map<string, number>>;
 }
 
 // Where a new chat can start: a folder that is open in VS Code, or the usual one.
@@ -334,7 +335,7 @@ export interface Sizes {
 export type Menu = "chats" | "settings";
 
 export interface SceneInit {
-  agents: Pick<AgentSpec, "id" | "name">[];
+  agents: (Pick<AgentSpec, "id" | "name"> & { missing: boolean })[]; // missing: not installed
   lastAgent: string;
   theme: Theme;
   themes: Theme[];

@@ -131,7 +131,7 @@ function quitPage(): HTMLElement[] {
 // ---------------------------------------------------------------- a new chat
 
 function newPage(): HTMLElement[] {
-  const options = agents.map(({ id, name }) => {
+  const options = agents.map(({ id, name, missing }) => {
     const choice = button("agent", "", () => {
       selected = id;
       draw();
@@ -140,10 +140,10 @@ function newPage(): HTMLElement[] {
     const on = selected === id;
     choice.classList.toggle("on", on);
     choice.setAttribute("aria-pressed", String(on));
-    choice.title = name;
-    if (id === "claude" || id === "codex") choice.innerHTML = id === "claude" ? CLAUDE : CODEX;
-    choice.append(text("span", id === "claude" ? "Claude Code" : name));
-    if (on) choice.insertAdjacentHTML("beforeend", CHECK);
+    choice.title = missing ? `${name} is not installed. See docs/agents.md in the trynket folder.` : name;
+    choice.disabled = missing;
+    choice.innerHTML = ICONS[id] ?? "";
+    choice.append(text("span", name));
     return choice;
   });
   return [
@@ -182,11 +182,12 @@ const CLOCK = drawing('<circle cx="10" cy="10" r="7"/><path d="M10 6V10.3L12.8 1
 const FOLDER = drawing('<path d="M2 4h6l2 2h8v10H2z"/>');
 const SERVER = drawing('<path d="M2 3h16v6H2zM2 11h16v6H2zM5 6h1m-1 8h1"/>');
 const ARROW = drawing('<path d="M8 5l5 5-5 5"/>');
-const CHECK = drawing('<path d="M3 10l4 4L17 4"/>');
 const CODEX = '<svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#213937"/><path d="M7 9l5 5-5 5m8 0h6" stroke="white" fill="none" stroke-width="2" stroke-linecap="round"/></svg>';
 const CLAUDE = '<svg viewBox="0 0 28 28" aria-hidden="true">' + Array.from({ length: 6 }, (_, i) =>
   `<path d="M14 2v24" transform="rotate(${i * 30} 14 14)" stroke="#cb724e" stroke-width="3" stroke-linecap="round"/>`
 ).join("") + '</svg>';
+const ANTIGRAVITY = '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 24C7 11 10 5 14 5s7 6 9 19" stroke="#4f7fd9" fill="none" stroke-width="3" stroke-linecap="round"/></svg>';
+const ICONS: Record<string, string> = { claude: CLAUDE, codex: CODEX, antigravity: ANTIGRAVITY };
 
 function bigButton(picture: string, name: string, onClick: () => void): HTMLElement {
   const made = button("big", "", onClick);

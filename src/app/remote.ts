@@ -48,7 +48,7 @@ export class ServerWindow implements Machine {
     return agent;
   }
 
-  private ask(question: { do: "find" | "picture"; file: string; cwd: string } | { do: "times"; sessionId: string }): Promise<unknown> {
+  private ask(question: { do: "find" | "picture"; file: string; cwd: string } | { do: "times"; agentId: string; sessionId: string }): Promise<unknown> {
     const id = randomUUID();
     return new Promise((resolve, reject) => {
       this.heard.set(id, (message) => {
@@ -68,8 +68,8 @@ export class ServerWindow implements Machine {
     return this.ask({ do: "picture", file, cwd }) as ReturnType<ServerWindow["picture"]>;
   }
 
-  async times(sessionId: string): Promise<Map<string, number>> {
-    const times = await this.ask({ do: "times", sessionId }).catch(() => []); // the chat matters more
+  async times(agentId: string, sessionId: string): Promise<Map<string, number>> {
+    const times = await this.ask({ do: "times", agentId, sessionId }).catch(() => []); // the chat matters more
     return new Map(times as [string, number][]);
   }
 }
