@@ -13,7 +13,8 @@ import { findAgain } from "./app/comeback.ts";
 import { COMMANDS, runCommand } from "./app/commands.ts";
 import { openFile, openPicture, servePictures } from "./app/open.ts";
 import { editorFile, editorLabel, projects, startServer } from "./app/listen.ts";
-import { agents, before, currentTheme, lastAgent, missing, type Restart, saveState, slots, state, themes } from "./app/state.ts";
+import { agentChoices, agents, appRoot, before, checkVersions, currentTheme, type Restart, saveState, serverKey, slots, state, themes } from "./app/state.ts";
+import { installVsCodeSupport } from "./app/vscode.ts";
 import {
   active, closePanel, createWindows, currentSizes, enter, entrance, hideFolded, lastSlot, listed, openSlot, panel, panelVisible, PANEL_MIN, PANEL_WIDTH, setGlassPlace, setTheme,
   showList, SIZES, stepSize, strip, toPanel, watching,
@@ -42,9 +43,12 @@ function onSlotMessage<C extends keyof ToMain>(channel: C, handler: (slot: Slot,
 
 answer("scene:init", () => ({
   theme: currentTheme(), themes, chats: listed(), projects: projects(), size: currentSizes(), sizes: SIZES,
-  agents: agents.map(({ id, name }) => ({ id, name, missing: missing.has(id) })), lastAgent: lastAgent().id,
+  agents: agentChoices(),
 }));
 answer("scene:past", pastChats);
+answer("scene:install-vscode", () => installVsCodeSupport(appRoot, serverKey()).then(
+  () => null, (err: Error) => err.message,
+));
 onMessage("scene:interactive", (interactive) => {
   entrance?.setIgnoreMouseEvents(!interactive, { forward: true });
 });
@@ -150,6 +154,7 @@ app.on("second-instance", () => {
 
 app.whenReady().then(() => {
   if (process.platform === "darwin") app.dock?.hide();
+  checkVersions(() => entrance?.webContents.send("scene:agents", agentChoices()));
   servePictures();
   nativeTheme.themeSource = currentTheme().dark ? "dark" : "light";
   createWindows();

@@ -409,7 +409,7 @@ export class Slot extends EventEmitter<SlotEvents> {
       if (this.spec.id === "codex" && err instanceof Error && "code" in err && err.code === -32000) {
         message = this.server
           ? `Sign in on ${this.server.name} with codex-acp login, then try again.`
-          : "Sign in with codex login or run npx codex-acp login in the trynket folder, then try again.";
+          : "Sign in with codex login, then try again.";
       }
       this.fail(`Could not start ${this.spec.name}: ${message}`);
       throw err;

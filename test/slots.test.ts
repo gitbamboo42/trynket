@@ -7,18 +7,18 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { Slot } from "../src/chat/slots.ts";
 import { writeSteps } from "./antigravity-db.ts";
-import type { Item, ItemOf, SavedChat } from "../src/types.ts";
+import type { AgentSpec, Item, ItemOf, SavedChat } from "../src/types.ts";
 
 const FAKE = join(import.meta.dirname, "fake-agent.ts");
 
 // A trynket with one slot. start() is like starting the app again: a new slot
 // that only knows what the last one saved.
-function setup(t: TestContext, { command = process.execPath, env = {}, agentId = "fake" } = {}) {
+function setup(t: TestContext, { command = process.execPath, env = {}, agentId = "fake", more = {} as Partial<AgentSpec> } = {}) {
   const FAKE_STORE = join(mkdtempSync(join(tmpdir(), "trynket-test-")), "chats.json");
   const app = { watching: true, notes: [] as string[], saved: null as SavedChat | null, start };
   function start(): Slot {
     const slot = new Slot({
-      spec: { id: agentId, name: "Fake", command, args: [FAKE], env: { FAKE_STORE, ...env } },
+      spec: { id: agentId, name: "Fake", command, args: [FAKE], env: { FAKE_STORE, ...env }, ...more },
       appRoot: "/",
       saved: app.saved,
       defaultCwd: () => "/",
@@ -245,6 +245,20 @@ test("an agent that is not installed says so in the chat", async (t) => {
   const slot = setup(t, { command: "no-such-agent" }).start();
   await say(slot, "hi");
   assert.match(texts(slot).at(-1)!, /"no-such-agent" was not found/);
+  assert.equal(slot.agent, null);
+});
+
+test("a signed-out local Codex points to the installed CLI", async (t) => {
+  const slot = setup(t, { agentId: "codex", env: { FAKE_SIGNED_OUT: "1" } }).start();
+  await say(slot, "hi");
+  assert.equal(texts(slot).at(-1), "error: Could not start Fake: Sign in with codex login, then try again.");
+});
+
+test("a script whose agent program is not installed says so in the chat", async (t) => {
+  const more = { script: "fake.js", program: "no-such-program", programEnv: "NO_SUCH_PROGRAM", path: [] };
+  const slot = setup(t, { more }).start();
+  await say(slot, "hi");
+  assert.match(texts(slot).at(-1)!, /"no-such-program" was not found/);
   assert.equal(slot.agent, null);
 });
 

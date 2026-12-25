@@ -1,8 +1,9 @@
 // The Chats and Settings buttons share the entrance window. New chat holds
 // a tentative agent choice until the user picks a folder.
 
+import { offerSetup, selectedAgent } from "./agents.ts";
 import { whereAndWhen } from "../when.ts";
-import type { ListedChat, Menu, PastChat, Project, SceneInit, Sizes, SlotState, Theme } from "../../types.ts";
+import type { AgentChoice, ListedChat, Menu, PastChat, Project, SceneInit, Sizes, SlotState, Theme } from "../../types.ts";
 
 const api = window.trynket;
 const list = document.getElementById("list")!;
@@ -11,8 +12,7 @@ const GAP = 8; // to the input box of the chat
 
 type Page = Menu | "new" | "past" | "quit";
 let agents: SceneInit["agents"] = [];
-let lastAgent: string;
-let selected: string;
+let selected: string | null = null; // null follows the default until the user picks an agent
 
 let page: Page = "chats";
 let past: PastChat[] | string = ""; // or what to say instead
@@ -27,7 +27,7 @@ let theme: Theme;
 let place = { at: 0, above: false };
 
 export function startList(init: SceneInit): void {
-  ({ theme, themes, sizes, chats, projects, agents, lastAgent } = init);
+  ({ theme, themes, sizes, chats, projects, agents } = init);
   listSize(init.size);
 }
 
@@ -37,8 +37,8 @@ export function listOpen(): boolean {
 
 // above: the height of the input box in the chat, in px of the screen; null for next to
 // the entrance, whose middle is at this height in the window.
-export function openList(first: Menu | "new", above: number | null, entrance: number, previousAgent: string): void {
-  lastAgent = previousAgent;
+export function openList(first: Menu | "new", above: number | null, entrance: number, choices: AgentChoice[]): void {
+  agents = choices;
   place = above === null ? { at: entrance * (size.icon / 100), above: false } : { at: above, above: true };
   list.hidden = false;
   go(first);
@@ -61,6 +61,11 @@ export function listProjects(next: Project[]): void {
   if (page === "new") draw();
 }
 
+export function listAgents(next: AgentChoice[]): void {
+  agents = next;
+  if (page === "new") draw();
+}
+
 // The list stays where it is, also when the new theme's entrance is somewhere
 // else: it must not move away under the mouse.
 export function listTheme(next: Theme): void {
@@ -80,7 +85,7 @@ function zoom(): number {
 }
 
 function go(next: Page): void {
-  if (next === "new") selected = lastAgent;
+  if (next === "new") selected = null;
   page = next;
   list.dataset.page = page;
   list.querySelector(".rows")?.scrollTo(0, 0);
@@ -130,47 +135,77 @@ function quitPage(): HTMLElement[] {
 
 // ---------------------------------------------------------------- a new chat
 
+let installing = false;
+let setupMessage: string | null = ""; // null once installed
+
+function setupRows(): HTMLElement[] {
+  if (setupMessage === null) return [text("p", "VS Code support installed. Open a folder on a server in VS Code to chat there.")];
+  const install = button("project", installing ? "Installing VS Code support…" : "Install VS Code support", async () => {
+    installing = true;
+    setupMessage = "";
+    draw();
+    try {
+      setupMessage = await api.invoke("scene:install-vscode");
+    } catch (err) {
+      setupMessage = String(err);
+    } finally {
+      installing = false;
+      if (page === "new") draw();
+    }
+  });
+  install.disabled = installing;
+  install.insertAdjacentHTML("afterbegin", SERVER);
+  return [install, text("p", setupMessage || "Connect VS Code to use an agent installed on a server.")];
+}
+
+// An agent that cannot run on this computer can still be picked for a server
+// folder: the server has its own programs. Then only this computer's folders are greyed out.
 function newPage(): HTMLElement[] {
-  const options = agents.map(({ id, name, missing }) => {
+  const servers = projects.some((project) => project.server && project.folder !== null);
+  const agent = selectedAgent(agents, selected, servers);
+  const options = agents.map(({ id, name, problem }) => {
     const choice = button("agent", "", () => {
       selected = id;
       draw();
       list.querySelector<HTMLButtonElement>(".agent.on")?.focus({ preventScroll: true });
     });
-    const on = selected === id;
+    const on = agent.id === id;
     choice.classList.toggle("on", on);
     choice.setAttribute("aria-pressed", String(on));
-    choice.title = missing ? `${name} is not installed. See docs/agents.md in the trynket folder.` : name;
-    choice.disabled = missing;
+    choice.title = problem === null ? name : servers ? `${problem} Folders on a server still work.` : problem;
+    choice.disabled = problem !== null && !servers;
+    choice.classList.toggle("problem", problem !== null);
     choice.innerHTML = ICONS[id] ?? "";
     choice.append(text("span", name));
     return choice;
   });
+  const rows = projects.map((project) => projectRow(project, agent));
+  if (offerSetup(agents, projects)) rows.unshift(...setupRows());
   return [
     back("New chat"),
     text("h3", "Choose a folder to start"),
-    box("rows", ...projects.map(projectRow)),
+    box("rows", ...rows),
     box("agents", text("h3", "Agent"), box("choices", ...options)),
   ];
 }
 
-function projectRow(project: Project): HTMLElement {
+function projectRow(project: Project, agent: AgentChoice): HTMLElement {
   const { name, folder, server } = project;
   if (folder === null) return text("p", "Open a folder in your server window to chat there.");
-  const made = button("project", "", () => startIn(project));
+  const made = button("project", "", () => {
+    closeList();
+    api.send("scene:new", { ...project, agentId: agent.id });
+  });
   made.innerHTML = server ? SERVER : FOLDER;
   made.append(text("span", name), text("small", server?.name ?? THIS));
   made.insertAdjacentHTML("beforeend", ARROW);
-  made.title = folder;
+  const problem = server ? null : agent.problem;
+  made.title = problem ?? folder;
+  made.disabled = problem !== null;
   return made;
 }
 
 const THIS = navigator.platform.startsWith("Mac") ? "this Mac" : "this computer";
-
-function startIn(project: Project): void {
-  closeList();
-  api.send("scene:new", { ...project, agentId: selected });
-}
 
 // ---------------------------------------------------------------- more pages
 

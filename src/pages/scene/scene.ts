@@ -13,7 +13,7 @@
 
 import "./scene.css";
 import "./moves.css";
-import { closeList, listChats, listOpen, listProjects, listSize, listTheme, openList, placeList, startList } from "./list.ts";
+import { closeList, listAgents, listChats, listOpen, listProjects, listSize, listTheme, openList, placeList, startList } from "./list.ts";
 import type { ListedChat, Menu, SlotState, Theme } from "../../types.ts";
 
 const api = window.trynket;
@@ -136,13 +136,14 @@ api.on("scene:chats", (next) => {
   listChats(next);
 });
 api.on("scene:projects", listProjects);
+api.on("scene:agents", listAgents);
 api.on("scene:size", listSize);
-api.on("scene:list", ({ page, above, lastAgent }) => {
+api.on("scene:list", ({ page, above, agents }) => {
   if (layer !== "entrance") return;
   // Clicking the same button blurs this window first. The other button should switch menus.
   if (above !== null && page === lastMenu && performance.now() - hidden < SAME_CLICK) return;
   lastMenu = page === "settings" ? "settings" : "chats";
-  openList(page, above, window.innerHeight - entrance.offsetTop - entrance.offsetHeight / 2, lastAgent);
+  openList(page, above, window.innerHeight - entrance.offsetTop - entrance.offsetHeight / 2, agents);
   api.send("scene:list-open", lastMenu);
 });
 window.addEventListener("resize", () => {

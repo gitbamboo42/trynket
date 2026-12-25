@@ -6,14 +6,41 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { installed } from "../chat/agent.ts";
+import { checkVersion, installed } from "../chat/agent.ts";
 import type { Slot } from "../chat/slots.ts";
-import type { AgentSpec, PastChat, SavedChat, Theme } from "../types.ts";
+import type { AgentChoice, AgentSpec, PastChat, SavedChat, Theme } from "../types.ts";
 
 export const appRoot = app.getAppPath();
 export const agents: AgentSpec[] = JSON.parse(readFileSync(join(appRoot, "agents.json"), "utf8"));
-// Agents whose program is not installed: shown, but cannot be picked.
-export const missing = new Set(agents.filter((agent) => !installed(agent)).map((agent) => agent.id));
+// Agents that cannot be used, and why: shown, but cannot be picked. Programs that
+// are too old are added by checkVersions, once trynket has started.
+export const unavailable = new Map(
+  agents.filter((agent) => !installed(agent)).map((agent) => [agent.id, `${agent.name} is not installed. See docs/agents.md in the trynket folder.`]),
+);
+
+// Keep the preferred agent selected while checking, with local folders disabled.
+const checking = new Set(agents.filter((agent) => agent.minVersion && !unavailable.has(agent.id)));
+
+export function checkVersions(changed: () => void): void {
+  for (const agent of checking) void checkVersion(agent).then((problem) => {
+    checking.delete(agent);
+    if (problem) unavailable.set(agent.id, problem);
+    changed();
+  });
+}
+
+export function localProblem(agent: AgentSpec): string | null {
+  return checking.has(agent) ? `Checking ${agent.name} version…` : unavailable.get(agent.id) ?? null;
+}
+
+export function agentChoices(): AgentChoice[] {
+  const local = lastAgent();
+  return agents.map((agent) => ({
+    id: agent.id, name: agent.name, problem: localProblem(agent), checking: checking.has(agent),
+    lastUsed: agent.id === state.lastAgent, localDefault: agent === local,
+  }));
+}
+
 export const themes: Theme[] = JSON.parse(readFileSync(join(import.meta.dirname, "themes.json"), "utf8"));
 
 // What is remembered after a restart.
@@ -77,7 +104,7 @@ export function serverKey(): string {
 }
 
 export function lastAgent() {
-  const ready = agents.filter((agent) => !missing.has(agent.id));
+  const ready = agents.filter((agent) => !unavailable.has(agent.id));
   return ready.find((agent) => agent.id === state.lastAgent) ?? ready[0] ?? agents[0];
 }
 

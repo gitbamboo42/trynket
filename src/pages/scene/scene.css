@@ -428,8 +428,12 @@ button {
   background: var(--hover);
 }
 
-.agent:disabled {
+/* An agent that cannot run on this computer, and the folders it cannot start in. */
+.agent:disabled, .agent.problem, .project:disabled {
   opacity: 0.4;
+}
+
+.agent:disabled, .project:disabled {
   cursor: default;
 }
 

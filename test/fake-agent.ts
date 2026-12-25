@@ -106,6 +106,7 @@ const handlers: Record<string, (id: number, params: Params) => void> = {
     write({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: !process.env.NO_IMAGES } } } });
   },
   "session/new": (id) => {
+    if (process.env.FAKE_SIGNED_OUT) return write({ id, error: { code: -32000, message: "Authentication required" } });
     const sessionId = `chat-${process.pid}-${id}`;
     write({ id, result: { sessionId, configOptions: settings() } });
     update(sessionId, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "compact", description: "Make the chat shorter" }] });

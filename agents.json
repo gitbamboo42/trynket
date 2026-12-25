@@ -3,6 +3,16 @@
     "id": "claude",
     "name": "Claude",
     "script": "node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+    "program": "claude",
+    "programEnv": "CLAUDE_CODE_EXECUTABLE",
+    "minVersion": "2.1.327",
+    "update": "claude update",
+    "path": [
+      "~/.local/bin",
+      "~/.claude/local",
+      "/opt/homebrew/bin",
+      "/usr/local/bin"
+    ],
     "env": {
       "CLAUDE_CODE_THINKING_DISPLAY": "summarized"
     }
@@ -11,6 +21,13 @@
     "id": "codex",
     "name": "Codex",
     "script": "node_modules/@agentclientprotocol/codex-acp/dist/index.js",
+    "program": "codex",
+    "programEnv": "CODEX_PATH",
+    "minVersion": "0.166.0",
+    "path": [
+      "/opt/homebrew/bin",
+      "/usr/local/bin"
+    ],
     "remoteCommand": "codex-acp"
   },
   {

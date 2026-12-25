@@ -9,9 +9,13 @@ export interface AgentSpec {
   id: string;
   name: string;
   script?: string;
+  program?: string; // the agent program the script starts, found like command
+  programEnv?: string; // the variable that tells the script where program is
+  minVersion?: string; // the oldest version of program (or command) that works
+  update?: string; // the command that updates it, for the message when it is too old
   remoteCommand?: string; // run this installed ACP program instead of a local script on a server
   command?: string;
-  path?: string[]; // more folders to find command in; "~" is the home folder
+  path?: string[]; // more folders to find command or program in; "~" is the home folder
   args?: string[];
   env?: Record<string, string>;
 }
@@ -334,9 +338,15 @@ export interface Sizes {
 
 export type Menu = "chats" | "settings";
 
+export type AgentChoice = Pick<AgentSpec, "id" | "name"> & {
+  problem: string | null; // why this agent cannot start locally
+  checking: boolean;
+  lastUsed: boolean;
+  localDefault: boolean;
+};
+
 export interface SceneInit {
-  agents: (Pick<AgentSpec, "id" | "name"> & { missing: boolean })[]; // missing: not installed
-  lastAgent: string;
+  agents: AgentChoice[];
   theme: Theme;
   themes: Theme[];
   chats: ListedChat[];
@@ -350,6 +360,7 @@ export interface Asks {
   "panel:init": PanelInit;
   "scene:init": SceneInit;
   "scene:past": PastChat[]; // without the ones in the list
+  "scene:install-vscode": string | null; // error message, or null on success
 }
 
 export interface Place {
@@ -414,7 +425,8 @@ export interface ToPage {
   "scene:theme": Theme;
   "scene:chats": ListedChat[];
   "scene:projects": Project[];
-  "scene:list": { page: Menu | "new"; lastAgent: string; above: number | null }; // show the list, above: this many px from the bottom of the screen, or null for next to the entrance
+  "scene:agents": AgentChoice[];
+  "scene:list": { page: Menu | "new"; agents: AgentChoice[]; above: number | null }; // show the list, above: this many px from the bottom of the screen, or null for next to the entrance
   "scene:size": Sizes;
 }
 

@@ -11,7 +11,7 @@ A desktop AI agent companion.
 
 ## Installation
 
-You need [Node.js](https://nodejs.org).
+You need [Node.js](https://nodejs.org) and at least one agent installed locally or [on a server](docs/servers.md). For local chats, install [Claude Code](https://code.claude.com/docs/en/setup), [Codex](https://github.com/openai/codex) or [Antigravity](https://antigravity.google/docs/getting-started?tab=cli). See [Choose or add an agent](docs/agents.md).
 
 ```bash
 git clone https://github.com/gitbamboo42/trynket.git

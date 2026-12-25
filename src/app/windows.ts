@@ -7,7 +7,7 @@ import { release } from "node:os";
 import { join } from "node:path";
 import type { ListedChat, Menu, Place, Project, Sizes, Strip, Theme, ToPage } from "../types.ts";
 import { roundGlass } from "./glass.ts";
-import { appRoot, lastAgent, projectName, saveState, slots, state } from "./state.ts";
+import { agentChoices, appRoot, projectName, saveState, slots, state } from "./state.ts";
 
 // The drawing in the bottom-right corner is 30 x 300 (scene.css); its window has
 // a little more room, for the soft shadow.
@@ -420,7 +420,7 @@ export function enter(): void {
 // its bottom. The windows share that edge.
 export function showList(page: Menu | "new", above: number | null = null): void {
   entrance?.focus(); // the list closes when you click somewhere else
-  entrance?.webContents.send("scene:list", { page, lastAgent: lastAgent().id, above: above === null ? null : above * scale("text") });
+  entrance?.webContents.send("scene:list", { page, agents: agentChoices(), above: above === null ? null : above * scale("text") });
 }
 
 export function notify(title: string, body: string, onClick?: () => void): void {

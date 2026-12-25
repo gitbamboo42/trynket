@@ -5,15 +5,17 @@
 // an agent ever needs its own SDK instead of ACP, it only has to emit updates in
 // the same shape.
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync } from "node:fs";
+import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
+import { promisify } from "node:util";
 import * as acp from "@agentclientprotocol/sdk";
+import crossSpawn from "cross-spawn";
 import { structuredPatch } from "diff";
-import { codexProgram } from "./codex.ts";
+import semver from "semver";
 import type { AgentEvents, AgentProcess, AgentSpec, Change, Choice, Image, Machine, PastChat, Question, Setting, ToolServer } from "../types.ts";
 
 const RUN_NODE = join(import.meta.dirname, "run-node.ts");
@@ -50,18 +52,103 @@ export function remoteSpec(spec: AgentSpec): AgentSpec {
 
 // Also looks for an entry's command in its own folders, after the usual ones.
 export function withPath(env: NodeJS.ProcessEnv, dirs: string[] = []): NodeJS.ProcessEnv {
-  if (!dirs.length) return env;
+  const path = env.PATH ?? (process.platform === "win32" ? env.Path : undefined);
+  if (!dirs.length && path === env.PATH) return env;
   const more = dirs.map((dir) => dir.replace(/^~(?=\/|$)/, homedir()));
-  return { ...env, PATH: [env.PATH, ...more].filter(Boolean).join(delimiter) };
+  return { ...env, PATH: [path, ...more].filter(Boolean).join(delimiter) };
 }
 
-// Whether an entry's program is on this computer. Scripts come with trynket.
-export function installed({ script, command, path }: AgentSpec, env: NodeJS.ProcessEnv = process.env): boolean {
-  if (script) return true;
-  if (!command) return false;
-  if (isAbsolute(command)) return existsSync(command);
-  const dirs = (withPath(env, path).PATH ?? "").split(delimiter);
-  return dirs.some((dir) => dir && existsSync(join(dir, command)));
+function executable(file: string): boolean {
+  try {
+    if (!statSync(file).isFile()) return false;
+    if (process.platform === "win32") return /\.(exe|com|cmd|bat)$/i.test(file);
+    accessSync(file, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function findProgram(name: string, path: string[] = [], env: NodeJS.ProcessEnv = process.env): string | null {
+  if (isAbsolute(name)) return executable(name) ? name : null;
+  const dirs = (withPath(env, path).PATH ?? "").split(delimiter).filter(Boolean);
+  const names = process.platform === "win32" && !/\.(exe|com|cmd|bat)$/i.test(name)
+    ? [".exe", ".cmd", ".com", ".bat"].map((ext) => name + ext) : [name];
+  for (const dir of dirs) {
+    const found = names.map((n) => resolve(dir, n)).find(executable);
+    if (found) return found;
+  }
+  return null;
+}
+
+// An explicit override must work on its own. Never silently use another installation.
+function localProgram({ script, program, programEnv, command, path }: AgentSpec, env: NodeJS.ProcessEnv): string | null {
+  const override = script && programEnv && env[programEnv];
+  const name = override || (script ? program : command);
+  return name ? findProgram(name, path, env) : null;
+}
+
+// Whether an entry's program is on this computer. A script comes with trynket,
+// but the agent program it starts (program) does not.
+export function installed(spec: AgentSpec, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (spec.script && !spec.program) return true;
+  return localProgram(spec, { ...env, ...spec.env }) !== null;
+}
+
+async function readVersion(file: string, env: NodeJS.ProcessEnv): Promise<string> {
+  const options = { env, timeout: 10_000, windowsHide: true };
+  if (process.platform === "win32" && /\.(cmd|bat)$/i.test(file)) {
+    // npm shims need cmd.exe. Keep the path out of the command text and quote
+    // its expansion, including when the installation folder contains spaces.
+    const cmd = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
+    const args = ["/d", "/v:off", "/s", "/c", '""%TRYNKET_CLI%" --version"'];
+    return (await promisify(execFile)(cmd, args, {
+      ...options, windowsVerbatimArguments: true, env: { ...env, TRYNKET_CLI: file },
+    })).stdout;
+  }
+  return (await promisify(execFile)(file, ["--version"], options)).stdout;
+}
+
+// What to tell the user if an entry's program is older than its minVersion, or
+// null. A program that does not say its version counts as new enough.
+async function tooOld(spec: AgentSpec, file: string | null, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const { script, command, program, minVersion, update, path } = spec;
+  const name = script ? program : command;
+  if (!name || !minVersion || !file) return null;
+  let said: string;
+  try {
+    said = await readVersion(file, withPath(env, path));
+  } catch {
+    return null; // if it is really broken, starting a chat says so
+  }
+  const version = said.match(/\d+(?:\.\d+)+(?:-[\w.-]+)?/)?.[0];
+  if (!version || !older(version, minVersion)) return null;
+  const how = update ? `Run "${update}"` : "Update it (see docs/agents.md in the trynket folder)";
+  return `Your ${name} is version ${version}. trynket needs ${minVersion} or newer. ${how}, then restart trynket.`;
+}
+
+// Share the startup check only while the same program is first on PATH.
+type LocalProgram = { file: string | null; problem: Promise<string | null> };
+const versions = new WeakMap<AgentSpec, LocalProgram>();
+
+function checkedProgram(spec: AgentSpec, env: NodeJS.ProcessEnv): LocalProgram {
+  const all = { ...env, ...spec.env };
+  const file = localProgram(spec, all);
+  const previous = versions.get(spec);
+  if (previous?.file === file) return previous;
+  const check = { file, problem: tooOld(spec, file, all) };
+  versions.set(spec, check);
+  return check;
+}
+
+export function checkVersion(spec: AgentSpec, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  return checkedProgram(spec, env).problem;
+}
+
+// Accept short versions like 0.99, but keep 0.166.0-alpha.1 below 0.166.0.
+export function older(a: string, b: string): boolean {
+  const [version, minimum] = [a, b].map((v) => semver.coerce(v, { includePrerelease: true }));
+  return !!version && !!minimum && semver.lt(version, minimum);
 }
 
 export class AgentSession extends EventEmitter<AgentEvents> {
@@ -94,9 +181,16 @@ export class AgentSession extends EventEmitter<AgentEvents> {
   // Start the agent program. No chat yet: follow with newSession or loadSession.
   async connect(): Promise<void> {
     this.machine = (await this.findMachine?.()) ?? null;
+    let file: string | null = null;
+    if (!this.machine) {
+      const local = checkedProgram(this.agent, process.env);
+      const error = await local.problem;
+      if (error) throw new Error(error);
+      file = local.file;
+    }
     if (this.stopped) throw new Error("The agent was stopped.");
     const spec = this.machine ? remoteSpec(this.agent) : this.agent;
-    const proc = this.machine ? this.machine.start(spec) : this.spawnAgent();
+    const proc = this.machine ? this.machine.start(spec) : this.spawnAgent(file);
     this.proc = proc;
     // The program could not be started at all, for example because it is not installed.
     const notStarted = new Promise<never>((_resolve, reject) => {
@@ -204,10 +298,13 @@ export class AgentSession extends EventEmitter<AgentEvents> {
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
-  private spawnAgent(): AgentProcess {
-    const { script, command, args = [] } = this.agent;
-    const env = { ...process.env, ...this.agent.env };
-    if (this.agent.id === "codex" && !env.CODEX_PATH) env.CODEX_PATH = codexProgram(this.appRoot);
+  private spawnAgent(file: string | null): AgentProcess {
+    const { script, command, program, programEnv, path, args = [] } = this.agent;
+    const env = withPath({ ...process.env, ...this.agent.env }, path);
+    if (script && program && programEnv) {
+      if (!file) throw new Error(`"${env[programEnv] || program}" was not found. Is it installed?`);
+      env[programEnv] = file;
+    }
     // Each chat says its own folder, so the program itself can start anywhere.
     const cwd = homedir();
 
@@ -220,7 +317,9 @@ export class AgentSession extends EventEmitter<AgentEvents> {
       });
     }
     if (!command) throw new Error(`agents.json gives no script or command for "${this.agent.name}".`);
-    return spawn(command, args, { cwd, env: withPath(env, this.agent.path) });
+    if (!file) throw new Error(`"${command}" was not found. Is it installed?`);
+    // cross-spawn also handles npm's Windows batch launchers and their arguments.
+    return crossSpawn.spawn(file, args, { cwd, env, windowsHide: true });
   }
 
   // notes: what the agent should know that the user did not type.

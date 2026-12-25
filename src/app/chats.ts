@@ -8,8 +8,8 @@ import type { AgentSpec, PastChat, Project, SavedChat } from "../types.ts";
 import { restartWhenQuiet } from "./restart.ts";
 import { toolServer } from "./listen.ts";
 import { waitForServer } from "./remote.ts";
-import { agents, appRoot, defaultCwd, lastAgent, missing, saveState, slots, state } from "./state.ts";
-import { closePanel, forgetSlot, notify, openSlot, panel, showChats, toPanel, watching } from "./windows.ts";
+import { agents, appRoot, defaultCwd, lastAgent, localProblem, saveState, slots, state, unavailable } from "./state.ts";
+import { closePanel, forgetSlot, notify, openSlot, panel, showChats, showList, toPanel, watching } from "./windows.ts";
 
 export const HISTORY_SIZE = 12; // how many past chats to show
 
@@ -64,7 +64,9 @@ function emptySlot(agentId: string): number | undefined {
 export function newChat(
   { folder, server, agentId = lastAgent().id }: Pick<Project, "folder" | "server"> & { agentId?: string } = { folder: null, server: null },
 ): void {
-  if (!agents.some((agent) => agent.id === agentId)) return;
+  const agent = agents.find((agent) => agent.id === agentId);
+  if (!agent) return;
+  if (!server && localProblem(agent)) return showList("new");
   const cwd = folder ?? defaultCwd();
   const i = emptySlot(agentId) ?? addSlot(null, agentId);
   const slot = slots.get(i)!;
@@ -86,7 +88,7 @@ function showSlot(i: number): void {
 export async function pastChats(): Promise<PastChat[]> {
   const sources = new Map<string, () => Promise<PastChat[]>>();
   const source = (spec: AgentSpec, serverId?: string) => JSON.stringify([spec.id, serverId]);
-  for (const spec of agents) if (!missing.has(spec.id)) sources.set(source(spec), () => askNewAgent(spec));
+  for (const spec of agents) if (!unavailable.has(spec.id)) sources.set(source(spec), () => askNewAgent(spec));
   for (const slot of slots.values()) {
     if (slot.agent) sources.set(source(slot.spec, slot.server?.id), () => slot.pastChats());
   }

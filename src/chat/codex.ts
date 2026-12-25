@@ -1,27 +1,11 @@
 // What trynket needs to know about Codex itself, like claude.ts for Claude Code.
 
-import { createReadStream, existsSync, readdirSync } from "node:fs";
+import { createReadStream } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Times } from "./times.ts";
-
-// The codex program that comes with codex-acp. codex-acp would start it with
-// process.execPath as if that were Node, which does not work in Electron, so we
-// pass it as CODEX_PATH, codex-acp's own setting for where codex is.
-export function codexProgram(appRoot: string): string | undefined {
-  try {
-    const codex = createRequire(join(appRoot, "node_modules", "@agentclientprotocol", "codex-acp", "package.json"))
-      .resolve("@openai/codex/package.json");
-    const vendor = join(dirname(createRequire(codex).resolve(`@openai/codex-${process.platform}-${process.arch}/package.json`)), "vendor");
-    const file = process.platform === "win32" ? "codex.exe" : "codex";
-    return readdirSync(vendor).map((target) => join(vendor, target, "bin", file)).find((path) => existsSync(path));
-  } catch {
-    return undefined; // codex-acp then looks for codex itself
-  }
-}
 
 // Codex runs a command through the shell, as /bin/zsh -lc "…", and gives the
 // command itself as the title.
